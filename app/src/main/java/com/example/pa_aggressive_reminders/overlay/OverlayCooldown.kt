@@ -1,4 +1,4 @@
-package com.example.pa_agressive_reminders.overlay
+package com.example.pa_aggressive_reminders.overlay
 
 /** Countdown math for the overlay's Close button. All times are monotonic milliseconds. */
 object OverlayCooldown {

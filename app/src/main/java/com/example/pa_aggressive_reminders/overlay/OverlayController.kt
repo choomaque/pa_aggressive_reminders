@@ -1,4 +1,4 @@
-package com.example.pa_agressive_reminders.overlay
+package com.example.pa_aggressive_reminders.overlay
 
 import android.annotation.SuppressLint
 import android.content.Context
@@ -22,7 +22,7 @@ import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.annotation.MainThread
-import com.example.pa_agressive_reminders.R
+import com.example.pa_aggressive_reminders.R
 
 /** Shows at most one full-screen overlay above other apps. */
 @MainThread
@@ -46,7 +46,7 @@ class OverlayController(private val context: Context) {
         val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
         val windowContext = ContextThemeWrapper(
             context.createWindowContext(display, LayoutParams.TYPE_APPLICATION_OVERLAY, null),
-            R.style.Theme_Pa_agressive_reminders,
+            R.style.Theme_Pa_aggressive_reminders,
         )
         val windowManager = windowContext.getSystemService(WindowManager::class.java)
         val view = createView(windowContext, title, description)

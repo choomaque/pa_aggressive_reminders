@@ -1,4 +1,4 @@
 <resources>
     <!-- Window theme only; in-app colors come from the Compose theme. -->
-    <style name="Theme.Pa_agressive_reminders" parent="Theme.Material3.DayNight.NoActionBar" />
+    <style name="Theme.Pa_aggressive_reminders" parent="Theme.Material3.DayNight.NoActionBar" />
 </resources>

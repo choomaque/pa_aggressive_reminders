@@ -1,11 +1,11 @@
-package com.example.pa_agressive_reminders
+package com.example.pa_aggressive_reminders
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import com.example.pa_agressive_reminders.ui.PermissionsScreen
-import com.example.pa_agressive_reminders.ui.theme.ReminderTheme
+import com.example.pa_aggressive_reminders.ui.PermissionsScreen
+import com.example.pa_aggressive_reminders.ui.theme.ReminderTheme
 
 class MainActivity : ComponentActivity() {
 

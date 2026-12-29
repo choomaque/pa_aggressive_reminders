@@ -1,4 +1,4 @@
-package com.example.pa_agressive_reminders.data
+package com.example.pa_aggressive_reminders.data
 
 import java.time.DayOfWeek
 import java.time.LocalTime

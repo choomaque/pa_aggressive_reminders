@@ -1,4 +1,4 @@
-package com.example.pa_agressive_reminders.data
+package com.example.pa_aggressive_reminders.data
 
 import java.time.DayOfWeek
 import java.time.LocalTime
@@ -87,7 +87,7 @@ data class RuntimeState(
 
 internal object LocalTimeSerializer : KSerializer<LocalTime> {
     override val descriptor =
-        PrimitiveSerialDescriptor("com.example.pa_agressive_reminders.LocalTime", PrimitiveKind.STRING)
+        PrimitiveSerialDescriptor("com.example.pa_aggressive_reminders.LocalTime", PrimitiveKind.STRING)
 
     override fun serialize(encoder: Encoder, value: LocalTime) = encoder.encodeString(value.toString())
 

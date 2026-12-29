@@ -1,4 +1,4 @@
-package com.example.pa_agressive_reminders
+package com.example.pa_aggressive_reminders
 
 import org.junit.Test
 

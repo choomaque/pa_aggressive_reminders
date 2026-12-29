@@ -1,4 +1,4 @@
-package com.example.pa_agressive_reminders.overlay
+package com.example.pa_aggressive_reminders.overlay
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

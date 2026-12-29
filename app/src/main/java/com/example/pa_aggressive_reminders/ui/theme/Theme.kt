@@ -1,4 +1,4 @@
-package com.example.pa_agressive_reminders.ui.theme
+package com.example.pa_aggressive_reminders.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme

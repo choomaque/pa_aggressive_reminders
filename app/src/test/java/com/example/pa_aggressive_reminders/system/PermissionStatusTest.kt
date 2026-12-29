@@ -1,4 +1,4 @@
-package com.example.pa_agressive_reminders.system
+package com.example.pa_aggressive_reminders.system
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

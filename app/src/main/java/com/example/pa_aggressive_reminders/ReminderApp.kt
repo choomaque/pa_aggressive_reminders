@@ -1,4 +1,4 @@
-package com.example.pa_agressive_reminders
+package com.example.pa_aggressive_reminders
 
 import android.app.Application
 import android.content.Context
@@ -6,9 +6,9 @@ import android.util.Log
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
-import com.example.pa_agressive_reminders.data.RoutineStore
-import com.example.pa_agressive_reminders.data.RuntimeStateStore
-import com.example.pa_agressive_reminders.overlay.OverlayController
+import com.example.pa_aggressive_reminders.data.RoutineStore
+import com.example.pa_aggressive_reminders.data.RuntimeStateStore
+import com.example.pa_aggressive_reminders.overlay.OverlayController
 
 class ReminderApp : Application() {
     val container by lazy { AppContainer(this) }

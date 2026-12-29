@@ -1,4 +1,4 @@
-package com.example.pa_agressive_reminders.ui
+package com.example.pa_aggressive_reminders.ui
 
 import android.Manifest
 import android.app.Activity
@@ -40,12 +40,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.example.pa_agressive_reminders.R
-import com.example.pa_agressive_reminders.system.AppPermission
-import com.example.pa_agressive_reminders.system.PermissionAction
-import com.example.pa_agressive_reminders.system.PermissionStatus
-import com.example.pa_agressive_reminders.system.openPermissionSettings
-import com.example.pa_agressive_reminders.ui.theme.ReminderTheme
+import com.example.pa_aggressive_reminders.R
+import com.example.pa_aggressive_reminders.system.AppPermission
+import com.example.pa_aggressive_reminders.system.PermissionAction
+import com.example.pa_aggressive_reminders.system.PermissionStatus
+import com.example.pa_aggressive_reminders.system.openPermissionSettings
+import com.example.pa_aggressive_reminders.ui.theme.ReminderTheme
 import kotlinx.coroutines.launch
 
 /** [onTestOverlay] returns false when the overlay permission is missing. */

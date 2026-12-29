@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Agressive Reminders</string>
+    <string name="app_name">Aggressive Reminders</string>
 
     <string name="permissions_title">Permissions &amp; reliability</string>
     <string name="permission_granted">Granted</string>
@@ -25,7 +25,7 @@
 
     <string name="samsung_title">Samsung One UI checklist</string>
     <string name="samsung_intro">Android can\'t report these settings, so check them yourself:</string>
-    <string name="samsung_battery">Settings → Apps → Agressive Reminders → Battery → Unrestricted</string>
+    <string name="samsung_battery">Settings → Apps → Aggressive Reminders → Battery → Unrestricted</string>
     <string name="samsung_sleeping">Settings → Battery → Background usage limits: keep this app out of Sleeping apps and Deep sleeping apps</string>
     <string name="samsung_recents">Optional: in Recents, tap the app icon → Keep open</string>
 

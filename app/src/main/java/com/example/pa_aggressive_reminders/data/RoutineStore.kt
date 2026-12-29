@@ -1,4 +1,4 @@
-package com.example.pa_agressive_reminders.data
+package com.example.pa_aggressive_reminders.data
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences

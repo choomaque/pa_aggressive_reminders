@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.pa_agressive_reminders"
+    namespace = "com.example.pa_aggressive_reminders"
     compileSdk {
         version = release(37) {
             minorApiLevel = 1
@@ -13,7 +13,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.pa_agressive_reminders"
+        applicationId = "com.example.pa_aggressive_reminders"
         minSdk = 37
         targetSdk = 37
         versionCode = 1
