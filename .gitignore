@@ -1,0 +1,35 @@
+*.iml
+.gradle
+/local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Project dumps / scratch
+/.dump/
+
+# Kotlin compiler sessions
+/.kotlin/
+
+# Local IDE state
+/.idea/deploymentTargetSelector.xml
+
+# Built artifacts & signing keys
+*.apk
+*.aab
+*.ap_
+*.jks
+*.keystore
+*.hprof
+
+# OS noise
+Thumbs.db
