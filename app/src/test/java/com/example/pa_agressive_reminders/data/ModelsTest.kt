@@ -27,6 +27,7 @@ class ModelsTest {
                 triggers = listOf(timeWindow, geofence, appUsage),
                 comboMode = ComboMode.ALL,
                 frequencyPerHour = 12,
+                cooldownSeconds = 15,
             ),
             Routine(title = "Any", triggers = listOf(appUsage), comboMode = ComboMode.ANY),
         )
@@ -57,6 +58,7 @@ class ModelsTest {
                 triggers = emptyList(),
                 comboMode = ComboMode.ALL,
                 frequencyPerHour = 1,
+                cooldownSeconds = 5,
             ),
             routine,
         )

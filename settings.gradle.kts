@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "pa_agressive_reminders"
+rootProject.name = "pa_aggressive_reminders"
 include(":app")

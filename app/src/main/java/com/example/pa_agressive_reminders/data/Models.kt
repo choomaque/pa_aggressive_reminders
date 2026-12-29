@@ -22,6 +22,8 @@ data class Routine(
     val comboMode: ComboMode = ComboMode.ALL,
     /** Valid range is 1..60. */
     val frequencyPerHour: Int = 1,
+    /** Seconds before the nag can be closed. Valid range is 0..60. */
+    val cooldownSeconds: Int = 5,
 )
 
 @Serializable
