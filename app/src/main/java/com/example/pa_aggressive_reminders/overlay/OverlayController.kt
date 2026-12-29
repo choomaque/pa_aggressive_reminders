@@ -30,15 +30,20 @@ class OverlayController(private val context: Context) {
 
     private var activeOverlay: ActiveOverlay? = null
 
+    val isShowing: Boolean get() = activeOverlay != null
+
     /**
-     * Returns false, showing nothing, when the overlay permission is missing. Does nothing if already showing.
+     * Returns false, showing nothing, when the overlay permission is missing. Does nothing if already showing,
+     * so check [isShowing] first when [onClosed] matters.
      *
-     * Close stays disabled for [cooldownSeconds], clamped to 0..60.
+     * Close stays disabled for [cooldownSeconds], clamped to 0..60. [onClosed] runs once the overlay is fully
+     * removed, so it may call [show] again; `dismissedByUser` is true only for a tap on Close.
      */
     fun show(
         title: String,
         description: String,
         cooldownSeconds: Int = OverlayCooldown.DEFAULT_SECONDS,
+        onClosed: ((dismissedByUser: Boolean) -> Unit)? = null,
     ): Boolean {
         if (!Settings.canDrawOverlays(context)) return false
         if (activeOverlay != null) return true
@@ -51,7 +56,7 @@ class OverlayController(private val context: Context) {
         val windowManager = windowContext.getSystemService(WindowManager::class.java)
         val view = createView(windowContext, title, description)
         val deadlineMs = OverlayCooldown.deadlineMillis(SystemClock.elapsedRealtime(), cooldownSeconds)
-        val session = ActiveOverlay(view, windowManager, deadlineMs)
+        val session = ActiveOverlay(view, windowManager, deadlineMs, onClosed)
 
         windowManager.addView(view, fullScreenParams())
         activeOverlay = session
@@ -59,10 +64,10 @@ class OverlayController(private val context: Context) {
     }
 
     fun dismiss() {
-        activeOverlay?.let { teardown(it, removeFromWindow = true) }
+        activeOverlay?.let { teardown(it, removeFromWindow = true, dismissedByUser = false) }
     }
 
-    private fun teardown(session: ActiveOverlay, removeFromWindow: Boolean) {
+    private fun teardown(session: ActiveOverlay, removeFromWindow: Boolean, dismissedByUser: Boolean) {
         if (activeOverlay !== session) return
         activeOverlay = null // First, so a detach triggered below can't re-enter.
         session.release()
@@ -73,6 +78,7 @@ class OverlayController(private val context: Context) {
                 // The system already removed the window.
             }
         }
+        session.onClosed?.invoke(dismissedByUser)
     }
 
     @SuppressLint("InflateParams") // A window's root view has no parent.
@@ -115,6 +121,7 @@ class OverlayController(private val context: Context) {
         val view: View,
         val windowManager: WindowManager,
         private val deadlineMs: Long,
+        val onClosed: ((dismissedByUser: Boolean) -> Unit)?,
     ) : View.OnAttachStateChangeListener {
 
         private val closeButton = view.findViewById<Button>(R.id.overlay_close)
@@ -129,7 +136,7 @@ class OverlayController(private val context: Context) {
             updateCloseButton(SystemClock.elapsedRealtime())
             closeButton.setOnClickListener {
                 if (OverlayCooldown.remainingSeconds(SystemClock.elapsedRealtime(), deadlineMs) == 0) {
-                    teardown(this, removeFromWindow = true)
+                    teardown(this, removeFromWindow = true, dismissedByUser = true)
                 }
             }
             view.addOnAttachStateChangeListener(this)
@@ -151,7 +158,8 @@ class OverlayController(private val context: Context) {
             updateAndScheduleTick()
         }
 
-        override fun onViewDetachedFromWindow(detachedView: View) = teardown(this, removeFromWindow = false)
+        override fun onViewDetachedFromWindow(detachedView: View) =
+            teardown(this, removeFromWindow = false, dismissedByUser = false)
 
         fun release() {
             handler.removeCallbacks(tick)

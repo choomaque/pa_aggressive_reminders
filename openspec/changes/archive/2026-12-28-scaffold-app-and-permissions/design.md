@@ -100,11 +100,11 @@ All 8 design decisions locked during exploration:
 ### 7-Slice Vertical Roadmap
 1. **Slice 1 (this change):** Scaffold, Compose/DataStore setup, models, Permissions & Samsung screen, manual test overlay.
 2. **Slice 2:** `OverlayController` cooldown countdown, disabled Close button until `0s`, Back-button intercept, S23 inset/rotation polish.
-3. **Slice 3:** `GuardService` (`specialUse` + `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`), `AlarmScheduler`, `AlarmReceiver`, `BootReceiver`, `RoutineEvaluator`, `TimeWindowEvaluator`, FIFO queue, `ACTION_USER_PRESENT` handling, routine list/editor CRUD UI, JVM unit tests.
-4. **Slice 4:** `UsageMonitor` (`UsageEvents` strict zero-grace tracker), installed-app picker UI, integration into `RoutineEvaluator`.
-5. **Slice 5:** `GeofenceManager` (`play-services-location:21.4.0`), `GeofenceReceiver`, coordinate + Google Maps URL parser, boot/launch re-registration.
+3. **Slice 3:** `GuardService` (`specialUse` + `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`), `AlarmScheduler`, `AlarmReceiver`, `BootReceiver`, `RoutineEvaluator`, `UsageStreakTracker` + `UsageMonitor` (`UsageEvents` strict zero-grace tracker + installed-app picker UI), FIFO queue, `ACTION_USER_PRESENT` / `ACTION_SCREEN_OFF` handling, optional `playSound` / `vibrate`, Routine List/Editor CRUD UI (`-`/`+` cooldown stepper, working `AppUsage` trigger, editable persisted stubs for `TimeWindow`, multi-address `LocationGeofence`, and `PhoneUnlock` rotating messages), JVM unit tests.
+4. **Slice 4:** `TimeWindowEvaluator` (calendar-day overnight matching, DST-safe `nextStartMillis`) wired into `RoutineEvaluator` and `AlarmScheduler`.
+5. **Slice 5:** `GeofenceManager` (`play-services-location:21.4.0`), `GeofenceReceiver`, coordinate + Google Maps URL / address geocoding, dynamic closest-N registration to handle hundreds of locations (e.g., Estanco/Tabacos shops) within Play Services' 100-geofence-per-app limit, boot/launch re-registration.
 6. **Slice 6:** `PinLockManager`, `PinDialScreen`, `PinSettingsScreen`, `FLAG_SECURE`, auto-lock timer, persisted exponential backoff.
-7. **Slice 7:** `docs/owndroid-lockdown-checklist.md` (OwnDroid `BLOCK_UNINSTALL`, `DISABLE_USER_CONTROL`, user restrictions, safe ordering, ADB/OwnDroid recovery path).
+7. **Slice 7:** `PhoneUnlock` trigger implementation — fire on `ACTION_USER_PRESENT` with multiple `(title, description)` message variants shown in `ROUND_ROBIN` or `SHUFFLED` order (persisting rotation state in `RuntimeState`).
 
 ## Risks / Trade-offs
 
@@ -116,8 +116,8 @@ All 8 design decisions locked during exploration:
 - **[Sideloaded APK on non-API-37 device]** → `minSdk = 37` prevents install on anything below Android 17 (intentional per Decision #1).
 - **[Non-even `frequencyPerHour` rounding]** → Integer division `3_600_000L / frequencyPerHour` introduces sub-millisecond drift, negligible for human reminders; validate `frequencyPerHour` in `1..60`.
 - **[Android 17 `FLAG_SECURE` requirement]** → `setContentCaptureEnabled(false)` no longer blocks Content Capture on API 37; `PinDialScreen` (Slice 6) must set `FLAG_SECURE`.
-- **[`TYPE_APPLICATION_OVERLAY` is not a kiosk lock]** → Users can still pull down the shade or force-stop via Settings until OwnDroid (Slice 7) enables `DISABLE_USER_CONTROL`.
-- **[Lockout if PIN is forgotten under OwnDroid]** → Document `adb shell pm clear com.example.pa_agressive_reminders` recovery and keeping OwnDroid accessible to toggle `DISABLE_USER_CONTROL` off first.
+- **[`TYPE_APPLICATION_OVERLAY` is not a kiosk lock]** → Users can still pull down the notification shade, press Home/Recents, or force-stop via Settings; OS-level lockdown is out of scope for the v1 roadmap.
+- **[Play Services 100-geofence limit]** → Slice 5 must dynamically register the closest ~90 locations and swap as the user moves rather than registering hundreds of addresses at once.
 
 ## Open Questions
 

@@ -14,8 +14,23 @@ class ModelsTest {
         start = LocalTime.of(22, 0),
         end = LocalTime.of(7, 30),
     )
-    private val geofence = Trigger.LocationGeofence(latitude = 52.520008, longitude = -13.404954, radiusMeters = 150f)
+    private val geofence = Trigger.LocationGeofence(
+        locations = listOf(
+            LocationEntry(addressOrCoords = "Calle Mayor 1, Madrid"),
+            LocationEntry(
+                addressOrCoords = "52.520008,-13.404954",
+                label = "Shop",
+                latitude = 52.520008,
+                longitude = -13.404954,
+            ),
+        ),
+        radiusMeters = 150f,
+    )
     private val appUsage = Trigger.AppUsage(packageNames = setOf("com.a", "com.b"), thresholdMinutes = 20)
+    private val phoneUnlock = Trigger.PhoneUnlock(
+        messages = listOf(NagMessage("Stand up", "Stretch a bit"), NagMessage("Drink water")),
+        order = MessageOrder.SHUFFLED,
+    )
 
     @Test
     fun routinesWithEveryTriggerTypeRoundTrip() {
@@ -24,18 +39,34 @@ class ModelsTest {
                 title = "All",
                 description = "Every trigger",
                 enabled = false,
-                triggers = listOf(timeWindow, geofence, appUsage),
+                triggers = listOf(timeWindow, geofence, appUsage, phoneUnlock),
                 comboMode = ComboMode.ALL,
                 frequencyPerHour = 12,
                 cooldownSeconds = 15,
+                playSound = true,
+                vibrate = true,
             ),
-            Routine(title = "Any", triggers = listOf(appUsage), comboMode = ComboMode.ANY),
+            Routine(
+                title = "Any",
+                triggers = listOf(appUsage, phoneUnlock.copy(order = MessageOrder.ROUND_ROBIN)),
+                comboMode = ComboMode.ANY,
+                vibrate = true,
+            ),
         )
         val serializer = ListSerializer(Routine.serializer())
 
         val json = StoreJson.encodeToString(serializer, routines)
 
         assertEquals(routines, StoreJson.decodeFromString(serializer, json))
+    }
+
+    @Test
+    fun hundredsOfLocationsRoundTrip() {
+        val trigger = Trigger.LocationGeofence(locations = List(250) { LocationEntry(addressOrCoords = "Shop $it") })
+
+        val json = StoreJson.encodeToString(Trigger.serializer(), trigger)
+
+        assertEquals(trigger, StoreJson.decodeFromString(Trigger.serializer(), json))
     }
 
     @Test
@@ -59,6 +90,8 @@ class ModelsTest {
                 comboMode = ComboMode.ALL,
                 frequencyPerHour = 1,
                 cooldownSeconds = 5,
+                playSound = false,
+                vibrate = false,
             ),
             routine,
         )

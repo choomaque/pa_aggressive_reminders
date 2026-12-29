@@ -48,9 +48,12 @@ import com.example.pa_aggressive_reminders.system.openPermissionSettings
 import com.example.pa_aggressive_reminders.ui.theme.ReminderTheme
 import kotlinx.coroutines.launch
 
-/** [onTestOverlay] returns false when the overlay permission is missing. */
+/**
+ * [onTestOverlay] returns false when the overlay permission is missing. The back button is hidden without
+ * [onNavigateBack].
+ */
 @Composable
-fun PermissionsScreen(onTestOverlay: () -> Boolean) {
+fun PermissionsScreen(onTestOverlay: () -> Boolean, onNavigateBack: (() -> Unit)? = null) {
     val activity = checkNotNull(LocalActivity.current)
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -85,6 +88,7 @@ fun PermissionsScreen(onTestOverlay: () -> Boolean) {
                 }
             }
         },
+        onNavigateBack = onNavigateBack,
     )
 }
 
@@ -118,9 +122,15 @@ private fun PermissionsContent(
     snackbarHostState: SnackbarHostState,
     onPermissionClick: (AppPermission) -> Unit,
     onTestOverlay: () -> Unit,
+    onNavigateBack: (() -> Unit)?,
 ) {
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.permissions_title)) }) },
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.permissions_title)) },
+                navigationIcon = { if (onNavigateBack != null) BackButton(onNavigateBack) },
+            )
+        },
         bottomBar = {
             Surface(tonalElevation = 3.dp) {
                 Button(
@@ -202,7 +212,7 @@ private fun PermissionCard(permission: AppPermission, status: PermissionStatus, 
 }
 
 @get:StringRes
-private val AppPermission.title: Int
+internal val AppPermission.title: Int
     get() = when (this) {
         AppPermission.OVERLAY -> R.string.permission_overlay_title
         AppPermission.USAGE_ACCESS -> R.string.permission_usage_title
@@ -234,6 +244,7 @@ private fun PermissionsContentPreview() {
             snackbarHostState = remember { SnackbarHostState() },
             onPermissionClick = {},
             onTestOverlay = {},
+            onNavigateBack = {},
         )
     }
 }

@@ -1,0 +1,191 @@
+package com.example.pa_aggressive_reminders.engine
+
+import com.example.pa_aggressive_reminders.data.ComboMode
+import com.example.pa_aggressive_reminders.data.LocationEntry
+import com.example.pa_aggressive_reminders.data.NagMessage
+import com.example.pa_aggressive_reminders.data.Routine
+import com.example.pa_aggressive_reminders.data.RuntimeState
+import com.example.pa_aggressive_reminders.data.Trigger
+import java.time.DayOfWeek
+import java.time.LocalTime
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class RoutineEvaluatorTest {
+
+    private val now = 1_700_000_000_000L
+    private val minute = 60_000L
+
+    /** Both have been in use for 10 minutes: [met] is past its threshold, [unmet] is not. */
+    private val met = usage("met", thresholdMinutes = 5)
+    private val unmet = usage("unmet", thresholdMinutes = 15)
+    private val state = RuntimeState(
+        usageStreakStartedAtMillis = mapOf("met" to now - 10 * minute, "unmet" to now - 10 * minute),
+    )
+
+    private val first = Routine(id = "r1", title = "First", triggers = listOf(met), frequencyPerHour = 60)
+    private val second = Routine(id = "r2", title = "Second", triggers = listOf(met), frequencyPerHour = 60)
+
+    @Test
+    fun intervalClampsFrequency() {
+        assertEquals(
+            listOf(60 * minute, 60 * minute, 30 * minute, minute, minute),
+            listOf(0, 1, 2, 60, 99).map(RoutineEvaluator::intervalMillis),
+        )
+    }
+
+    @Test
+    fun disabledOrTriggerlessRoutinesAreInactive() {
+        assertTrue(isActive(first))
+        assertFalse(isActive(first.copy(enabled = false)))
+        for (mode in ComboMode.entries) {
+            assertFalse(isActive(first.copy(triggers = emptyList(), comboMode = mode)))
+        }
+    }
+
+    @Test
+    fun stubTriggersNeverActivate() {
+        val allDay = Trigger.TimeWindow("t", DayOfWeek.entries.toSet(), LocalTime.MIN, LocalTime.MAX)
+        val place = Trigger.LocationGeofence("g", listOf(LocationEntry(addressOrCoords = "0,0")))
+        val unlock = Trigger.PhoneUnlock("p", listOf(NagMessage("Hi")))
+        val insidePlace = state.copy(insideGeofenceTriggerIds = setOf("g"))
+
+        for (stub in listOf(allDay, place, unlock)) {
+            for (mode in ComboMode.entries) {
+                val routine = first.copy(triggers = listOf(stub), comboMode = mode)
+                assertFalse("$stub $mode", RoutineEvaluator.isRoutineActive(routine, insidePlace, now))
+            }
+        }
+    }
+
+    @Test
+    fun comboModeCombinesTriggers() {
+        val mixed = first.copy(triggers = listOf(met, unmet))
+
+        assertFalse(isActive(mixed.copy(comboMode = ComboMode.ALL)))
+        assertTrue(isActive(mixed.copy(comboMode = ComboMode.ANY)))
+        assertTrue(isActive(first.copy(triggers = listOf(met, met), comboMode = ComboMode.ALL)))
+        assertFalse(isActive(first.copy(triggers = listOf(unmet, unmet), comboMode = ComboMode.ANY)))
+    }
+
+    @Test
+    fun usageActivatesExactlyAtThreshold() {
+        fun activeAfter(elapsedMs: Long, thresholdMinutes: Int) = RoutineEvaluator.isRoutineActive(
+            first.copy(triggers = listOf(usage("u", thresholdMinutes))),
+            RuntimeState(usageStreakStartedAtMillis = mapOf("u" to now - elapsedMs)),
+            now,
+        )
+
+        assertFalse(activeAfter(5 * minute - 1, thresholdMinutes = 5))
+        assertTrue(activeAfter(5 * minute, thresholdMinutes = 5))
+        assertFalse(activeAfter(minute - 1, thresholdMinutes = 0))
+        assertTrue(activeAfter(minute, thresholdMinutes = 0))
+        assertFalse(RoutineEvaluator.isRoutineActive(first, RuntimeState(), now))
+    }
+
+    @Test
+    fun firesImmediatelyUnlessRecentlyDismissed() {
+        assertEquals(first, evaluate(listOf(first)).routineToShow)
+        assertEquals(first, evaluate(listOf(first), dismissed(first, now - minute)).routineToShow)
+
+        val waiting = evaluate(listOf(first), dismissed(first, now - minute + 1))
+        assertNull(waiting.routineToShow)
+        assertEquals(emptyList<String>(), waiting.updatedState.pendingRoutineIds)
+        assertEquals(now + 1, waiting.nextWakeAtMillis)
+    }
+
+    @Test
+    fun collidingRoutinesShowInFifoOrder() {
+        val routines = listOf(first, second)
+
+        val initial = evaluate(routines)
+        assertEquals(first, initial.routineToShow)
+        assertEquals(listOf("r1", "r2"), initial.updatedState.pendingRoutineIds)
+
+        val whileShowing = evaluate(routines, initial.updatedState, showing = "r1")
+        assertNull(whileShowing.routineToShow)
+        assertEquals(listOf("r2"), whileShowing.updatedState.pendingRoutineIds)
+
+        val afterClose = evaluate(routines, RoutineEvaluator.markDismissed(whileShowing.updatedState, "r1", now))
+        assertEquals(second, afterClose.routineToShow)
+        assertEquals(listOf("r2"), afterClose.updatedState.pendingRoutineIds)
+    }
+
+    @Test
+    fun queueOrderBeatsListOrderAndHasNoDuplicates() {
+        val result = evaluate(listOf(first, second), state.copy(pendingRoutineIds = listOf("r2", "r2")))
+
+        assertEquals(second, result.routineToShow)
+        assertEquals(listOf("r2", "r1"), result.updatedState.pendingRoutineIds)
+    }
+
+    @Test
+    fun staleRoutinesLeaveTheQueue() {
+        val disabled = first.copy(id = "off", enabled = false)
+        val inactive = first.copy(id = "idle", triggers = listOf(unmet))
+        val queued = state.copy(pendingRoutineIds = listOf("deleted", "off", "idle", "r2"))
+
+        val result = evaluate(listOf(disabled, inactive, second), queued)
+
+        assertEquals(second, result.routineToShow)
+        assertEquals(listOf("r2"), result.updatedState.pendingRoutineIds)
+    }
+
+    @Test
+    fun deferredRoutineStaysQueuedUntilOverlayCanShow() {
+        val deferred = evaluate(listOf(first), canShow = false)
+        assertNull(deferred.routineToShow)
+        assertEquals(listOf("r1"), deferred.updatedState.pendingRoutineIds)
+
+        assertEquals(first, evaluate(listOf(first), deferred.updatedState).routineToShow)
+    }
+
+    @Test
+    fun markDismissedRecordsTimeAndDequeues() {
+        val dismissed = RoutineEvaluator.markDismissed(state.copy(pendingRoutineIds = listOf("r1", "r2")), "r1", now)
+
+        assertEquals(mapOf("r1" to now), dismissed.lastDismissedAtMillis)
+        assertEquals(listOf("r2"), dismissed.pendingRoutineIds)
+        assertEquals(state.usageStreakStartedAtMillis, dismissed.usageStreakStartedAtMillis)
+    }
+
+    @Test
+    fun nextWakeIsTheEarliestUpcomingTime() {
+        val waitingForThreshold = second.copy(triggers = listOf(unmet))
+        val thresholdAt = now + 5 * minute
+
+        assertEquals(thresholdAt, evaluate(listOf(waitingForThreshold)).nextWakeAtMillis)
+        assertEquals(
+            now + minute,
+            evaluate(listOf(first, waitingForThreshold), dismissed(first, now)).nextWakeAtMillis,
+        )
+        assertEquals(
+            thresholdAt,
+            evaluate(listOf(first.copy(frequencyPerHour = 1), waitingForThreshold), dismissed(first, now)).nextWakeAtMillis,
+        )
+    }
+
+    @Test
+    fun nextWakeIsNullWithoutUpcomingTimes() {
+        assertNull(evaluate(emptyList()).nextWakeAtMillis)
+        assertNull(evaluate(listOf(first)).nextWakeAtMillis)
+        assertNull(evaluate(listOf(second.copy(triggers = listOf(unmet), enabled = false))).nextWakeAtMillis)
+        assertNull(evaluate(listOf(second.copy(triggers = listOf(unmet))), RuntimeState()).nextWakeAtMillis)
+    }
+
+    private fun usage(id: String, thresholdMinutes: Int) = Trigger.AppUsage(id, setOf("com.a"), thresholdMinutes)
+
+    private fun dismissed(routine: Routine, atMs: Long) = state.copy(lastDismissedAtMillis = mapOf(routine.id to atMs))
+
+    private fun isActive(routine: Routine) = RoutineEvaluator.isRoutineActive(routine, state, now)
+
+    private fun evaluate(
+        routines: List<Routine>,
+        state: RuntimeState = this.state,
+        showing: String? = null,
+        canShow: Boolean = true,
+    ) = RoutineEvaluator.evaluate(routines, state, now, showing, canShow)
+}

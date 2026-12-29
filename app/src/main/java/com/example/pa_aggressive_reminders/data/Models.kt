@@ -24,10 +24,31 @@ data class Routine(
     val frequencyPerHour: Int = 1,
     /** Seconds before the nag can be closed. Valid range is 0..60. */
     val cooldownSeconds: Int = 5,
+    val playSound: Boolean = false,
+    val vibrate: Boolean = false,
 )
 
 @Serializable
 enum class ComboMode { ALL, ANY }
+
+@Serializable
+enum class MessageOrder { ROUND_ROBIN, SHUFFLED }
+
+@Serializable
+data class LocationEntry(
+    val id: String = UUID.randomUUID().toString(),
+    /** Raw address, "lat,lng", or Google Maps URL as the user entered it. */
+    val addressOrCoords: String,
+    val label: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+)
+
+@Serializable
+data class NagMessage(
+    val title: String,
+    val description: String = "",
+)
 
 @Serializable
 sealed interface Trigger {
@@ -44,13 +65,13 @@ sealed interface Trigger {
         @Serializable(with = LocalTimeSerializer::class) val end: LocalTime,
     ) : Trigger
 
+    /** Inside any of [locations], which can hold hundreds of entries. */
     @Serializable
     @SerialName("location_geofence")
     data class LocationGeofence(
         override val id: String = UUID.randomUUID().toString(),
-        val latitude: Double,
-        val longitude: Double,
-        val radiusMeters: Float,
+        val locations: List<LocationEntry> = emptyList(),
+        val radiusMeters: Float = 100f,
     ) : Trigger
 
     /** Satisfied after [thresholdMinutes] of continuous use across [packageNames]. */
@@ -60,6 +81,15 @@ sealed interface Trigger {
         override val id: String = UUID.randomUUID().toString(),
         val packageNames: Set<String>,
         val thresholdMinutes: Int,
+    ) : Trigger
+
+    /** Shows one of [messages] per phone unlock, picked by [order]. */
+    @Serializable
+    @SerialName("phone_unlock")
+    data class PhoneUnlock(
+        override val id: String = UUID.randomUUID().toString(),
+        val messages: List<NagMessage> = emptyList(),
+        val order: MessageOrder = MessageOrder.ROUND_ROBIN,
     ) : Trigger
 }
 

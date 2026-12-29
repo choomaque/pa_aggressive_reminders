@@ -14,7 +14,7 @@
     <string name="permission_alarms_title">Alarms &amp; reminders</string>
     <string name="permission_alarms_description">Fires reminders at the exact time.</string>
     <string name="permission_notifications_title">Notifications</string>
-    <string name="permission_notifications_description">Shows the notification that keeps the reminder service running.</string>
+    <string name="permission_notifications_description">Keeps the reminder service running and plays reminder sounds.</string>
     <string name="permission_fine_location_title">Precise location</string>
     <string name="permission_fine_location_description">Needed for reminders tied to a place.</string>
     <string name="permission_background_location_title">Background location</string>
@@ -35,4 +35,109 @@
     <string name="test_overlay_description">This covers the whole screen. Close unlocks when the timer reaches 0s.</string>
     <string name="overlay_close">Close</string>
     <string name="overlay_close_countdown">Close (%1$ds)</string>
+
+    <string name="guard_channel_name">Reminder service</string>
+    <string name="guard_notification_title">Reminders are on</string>
+    <string name="guard_notification_text">Watching your enabled routines.</string>
+    <string name="alert_channel_name">Reminder sounds</string>
+
+    <string name="navigate_back">Back</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="remove">Remove</string>
+    <string name="number_out_of_range">Enter a number from %1$d to %2$d</string>
+
+    <string name="routines_title">Routines</string>
+    <string name="routines_open_permissions">Permissions</string>
+    <string name="routines_add">Add routine</string>
+    <string name="routines_empty_title">No routines yet</string>
+    <string name="routines_empty_text">Tap + to create your first reminder.</string>
+    <string name="routines_missing_permissions_title">Reminders need more permissions</string>
+    <string name="routines_missing_permissions_text">Missing: %1$s. Tap to fix.</string>
+    <string name="routine_no_triggers">No triggers, so it never shows</string>
+    <plurals name="routine_frequency">
+        <item quantity="one">Up to %1$d time per hour</item>
+        <item quantity="other">Up to %1$d times per hour</item>
+    </plurals>
+
+    <string name="editor_title_new">New routine</string>
+    <string name="editor_title_edit">Edit routine</string>
+    <string name="editor_name">Title</string>
+    <string name="editor_name_required">Enter a title</string>
+    <string name="editor_description">Description (optional)</string>
+    <string name="editor_enabled">Enabled</string>
+    <string name="editor_frequency">Times per hour</string>
+    <string name="editor_cooldown">Cooldown (seconds)</string>
+    <string name="editor_cooldown_decrease">Decrease cooldown</string>
+    <string name="editor_cooldown_increase">Increase cooldown</string>
+    <string name="editor_play_sound">Play sound</string>
+    <string name="editor_vibrate">Vibrate</string>
+    <string name="editor_triggers">Triggers</string>
+    <string name="editor_combo_all">All must match</string>
+    <string name="editor_combo_any">Any can match</string>
+    <string name="editor_add_trigger">Add trigger</string>
+    <string name="editor_delete">Delete routine</string>
+    <string name="editor_delete_title">Delete this routine?</string>
+    <string name="editor_delete_text">You can\'t undo this.</string>
+    <string name="editor_delete_confirm">Delete</string>
+
+    <string name="trigger_app_usage">App usage</string>
+    <string name="trigger_time_window">Time window</string>
+    <string name="trigger_location">Location</string>
+    <string name="trigger_phone_unlock">Phone unlock</string>
+    <string name="trigger_stub">Coming in Slice %1$d (saved now, inactive)</string>
+    <plurals name="trigger_app_usage_summary">
+        <item quantity="one">%1$d app for %2$d min</item>
+        <item quantity="other">%1$d apps for %2$d min</item>
+    </plurals>
+    <string name="trigger_time_window_summary">%1$s, %2$s–%3$s</string>
+    <plurals name="trigger_location_summary">
+        <item quantity="one">%1$d location</item>
+        <item quantity="other">%1$d locations</item>
+    </plurals>
+    <plurals name="trigger_phone_unlock_summary">
+        <item quantity="one">%1$d message</item>
+        <item quantity="other">%1$d messages</item>
+    </plurals>
+
+    <string name="app_usage_threshold">Minutes of continuous use</string>
+    <string name="app_usage_search">Search apps</string>
+    <string name="app_usage_loading">Loading apps…</string>
+    <plurals name="app_usage_selected">
+        <item quantity="one">%1$d app selected</item>
+        <item quantity="other">%1$d apps selected</item>
+    </plurals>
+    <string name="app_usage_none_selected">Select at least one app</string>
+
+    <string name="time_window_start">Start: %1$s</string>
+    <string name="time_window_end">End: %1$s</string>
+    <string name="time_window_start_title">Start time</string>
+    <string name="time_window_end_title">End time</string>
+    <string name="time_window_set">Set</string>
+    <string name="time_window_shifted">Start and end were the same, so the end moved to %1$s.</string>
+    <string name="time_window_same_times">Start and end must be different</string>
+    <string name="time_window_no_days">Select at least one day</string>
+    <string name="day_monday">Mon</string>
+    <string name="day_tuesday">Tue</string>
+    <string name="day_wednesday">Wed</string>
+    <string name="day_thursday">Thu</string>
+    <string name="day_friday">Fri</string>
+    <string name="day_saturday">Sat</string>
+    <string name="day_sunday">Sun</string>
+    <string name="days_every">Every day</string>
+
+    <string name="location_radius">Radius (meters)</string>
+    <string name="location_input">Addresses, one per line</string>
+    <string name="location_input_hint">Paste as many as you like: addresses, coordinates or Google Maps links.</string>
+    <string name="location_add">Add</string>
+    <string name="location_clear">Clear all</string>
+    <string name="location_none">Add at least one location</string>
+
+    <string name="phone_unlock_round_robin">In order</string>
+    <string name="phone_unlock_shuffled">Shuffled</string>
+    <string name="phone_unlock_message_title">Message title</string>
+    <string name="phone_unlock_message_description">Message description (optional)</string>
+    <string name="phone_unlock_add_message">Add message</string>
+    <string name="phone_unlock_title_required">Every message needs a title</string>
+    <string name="phone_unlock_none">Add at least one message</string>
 </resources>
