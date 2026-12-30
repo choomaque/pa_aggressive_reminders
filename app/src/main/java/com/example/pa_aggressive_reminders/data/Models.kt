@@ -55,7 +55,10 @@ sealed interface Trigger {
     /** Key for this trigger's entries in [RuntimeState]. */
     val id: String
 
-    /** Wraps overnight when [end] is before [start], e.g. 22:00-07:00. */
+    /**
+     * Active from [start] until just before [end] on each of [days]. When [end] is before [start], it covers both ends
+     * of the same calendar day: Friday 22:00-07:00 means Friday 00:00-07:00 and 22:00-24:00, not Saturday morning.
+     */
     @Serializable
     @SerialName("time_window")
     data class TimeWindow(

@@ -8,6 +8,7 @@ import com.example.pa_aggressive_reminders.data.RuntimeState
 import com.example.pa_aggressive_reminders.data.Trigger
 import java.time.DayOfWeek
 import java.time.LocalTime
+import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,7 +17,9 @@ import org.junit.Test
 
 class RoutineEvaluatorTest {
 
+    /** Tuesday 2023-11-14 22:13:20 in [zone]. */
     private val now = 1_700_000_000_000L
+    private val zone = ZoneOffset.UTC
     private val minute = 60_000L
 
     /** Both have been in use for 10 minutes: [met] is past its threshold, [unmet] is not. */
@@ -48,12 +51,11 @@ class RoutineEvaluatorTest {
 
     @Test
     fun stubTriggersNeverActivate() {
-        val allDay = Trigger.TimeWindow("t", DayOfWeek.entries.toSet(), LocalTime.MIN, LocalTime.MAX)
         val place = Trigger.LocationGeofence("g", listOf(LocationEntry(addressOrCoords = "0,0")))
         val unlock = Trigger.PhoneUnlock("p", listOf(NagMessage("Hi")))
         val insidePlace = state.copy(insideGeofenceTriggerIds = setOf("g"))
 
-        for (stub in listOf(allDay, place, unlock)) {
+        for (stub in listOf(place, unlock)) {
             for (mode in ComboMode.entries) {
                 val routine = first.copy(triggers = listOf(stub), comboMode = mode)
                 assertFalse("$stub $mode", RoutineEvaluator.isRoutineActive(routine, insidePlace, now))
@@ -69,6 +71,38 @@ class RoutineEvaluatorTest {
         assertTrue(isActive(mixed.copy(comboMode = ComboMode.ANY)))
         assertTrue(isActive(first.copy(triggers = listOf(met, met), comboMode = ComboMode.ALL)))
         assertFalse(isActive(first.copy(triggers = listOf(unmet, unmet), comboMode = ComboMode.ANY)))
+    }
+
+    @Test
+    fun timeWindowRoutineFiresOnlyInsideItsWindow() {
+        val inside = first.copy(triggers = listOf(window("22:00", "23:00")))
+        val outside = first.copy(triggers = listOf(window("23:00", "23:30")))
+
+        assertEquals(inside, evaluate(listOf(inside)).routineToShow)
+        assertNull(evaluate(listOf(outside)).routineToShow)
+    }
+
+    @Test
+    fun timeWindowIsReadInTheGivenZone() {
+        val routine = first.copy(triggers = listOf(window("22:00", "23:00")))
+
+        assertTrue(RoutineEvaluator.isRoutineActive(routine, state, now, zone))
+        assertFalse(RoutineEvaluator.isRoutineActive(routine, state, now, ZoneOffset.ofHours(1)))
+    }
+
+    @Test
+    fun comboModeCombinesTimeWindowWithUsage() {
+        val open = window("22:00", "23:00")
+        val closed = window("23:00", "23:30")
+        fun isActive(mode: ComboMode, vararg triggers: Trigger) =
+            isActive(first.copy(triggers = triggers.toList(), comboMode = mode))
+
+        assertTrue(isActive(ComboMode.ALL, open, met))
+        assertFalse(isActive(ComboMode.ALL, open, unmet))
+        assertFalse(isActive(ComboMode.ALL, closed, met))
+        assertTrue(isActive(ComboMode.ANY, open, unmet))
+        assertTrue(isActive(ComboMode.ANY, closed, met))
+        assertFalse(isActive(ComboMode.ANY, closed, unmet))
     }
 
     @Test
@@ -169,6 +203,22 @@ class RoutineEvaluatorTest {
     }
 
     @Test
+    fun nextWakeIncludesTimeWindowStarts() {
+        // In use for 10 of 15 minutes, so its threshold is 5 minutes away.
+        val waitingForThreshold = second.copy(triggers = listOf(unmet))
+        val opensIn100Seconds = second.copy(id = "soon", triggers = listOf(window("22:15", "23:00")))
+        val opensIn400Seconds = second.copy(id = "later", triggers = listOf(window("22:20", "23:00")))
+        val justDismissed = dismissed(first, now) // Due again in a minute.
+        fun nextWakeIn(state: RuntimeState, vararg routines: Routine) =
+            evaluate(routines.toList(), state).nextWakeAtMillis?.minus(now)
+
+        assertEquals(100_000L, nextWakeIn(state, waitingForThreshold, opensIn100Seconds))
+        assertEquals(5 * minute, nextWakeIn(state, waitingForThreshold, opensIn400Seconds))
+        assertEquals(minute, nextWakeIn(justDismissed, first, waitingForThreshold, opensIn100Seconds))
+        assertNull(nextWakeIn(state, opensIn100Seconds.copy(enabled = false)))
+    }
+
+    @Test
     fun nextWakeIsNullWithoutUpcomingTimes() {
         assertNull(evaluate(emptyList()).nextWakeAtMillis)
         assertNull(evaluate(listOf(first)).nextWakeAtMillis)
@@ -176,16 +226,19 @@ class RoutineEvaluatorTest {
         assertNull(evaluate(listOf(second.copy(triggers = listOf(unmet))), RuntimeState()).nextWakeAtMillis)
     }
 
+    private fun window(start: String, end: String) =
+        Trigger.TimeWindow("t", setOf(DayOfWeek.TUESDAY), LocalTime.parse(start), LocalTime.parse(end))
+
     private fun usage(id: String, thresholdMinutes: Int) = Trigger.AppUsage(id, setOf("com.a"), thresholdMinutes)
 
     private fun dismissed(routine: Routine, atMs: Long) = state.copy(lastDismissedAtMillis = mapOf(routine.id to atMs))
 
-    private fun isActive(routine: Routine) = RoutineEvaluator.isRoutineActive(routine, state, now)
+    private fun isActive(routine: Routine) = RoutineEvaluator.isRoutineActive(routine, state, now, zone)
 
     private fun evaluate(
         routines: List<Routine>,
         state: RuntimeState = this.state,
         showing: String? = null,
         canShow: Boolean = true,
-    ) = RoutineEvaluator.evaluate(routines, state, now, showing, canShow)
+    ) = RoutineEvaluator.evaluate(routines, state, now, showing, canShow, zone)
 }

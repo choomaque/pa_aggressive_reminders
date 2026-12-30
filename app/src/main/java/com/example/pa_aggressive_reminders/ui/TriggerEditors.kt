@@ -77,7 +77,7 @@ internal val Trigger.typeName: Int
 internal val Trigger.comingInSlice: Int?
     get() = when (this) {
         is Trigger.AppUsage -> null
-        is Trigger.TimeWindow -> 4
+        is Trigger.TimeWindow -> null
         is Trigger.LocationGeofence -> 5
         is Trigger.PhoneUnlock -> 7
     }
