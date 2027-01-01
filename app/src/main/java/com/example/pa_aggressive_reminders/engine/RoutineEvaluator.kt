@@ -79,8 +79,9 @@ object RoutineEvaluator {
     private fun isTriggerActive(trigger: Trigger, state: RuntimeState, now: ZonedDateTime): Boolean = when (trigger) {
         is Trigger.AppUsage -> thresholdAtMillis(trigger, state)?.let { now.toInstant().toEpochMilli() >= it } ?: false
         is Trigger.TimeWindow -> TimeWindowEvaluator.isActive(trigger, now)
+        is Trigger.LocationGeofence -> trigger.id in state.insideGeofenceTriggerIds
         // Stored but not evaluated yet.
-        is Trigger.LocationGeofence, is Trigger.PhoneUnlock -> false
+        is Trigger.PhoneUnlock -> false
     }
 
     /** Null while the trigger's apps aren't in use. */

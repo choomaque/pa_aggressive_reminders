@@ -51,15 +51,44 @@ class RoutineEvaluatorTest {
 
     @Test
     fun stubTriggersNeverActivate() {
-        val place = Trigger.LocationGeofence("g", listOf(LocationEntry(addressOrCoords = "0,0")))
         val unlock = Trigger.PhoneUnlock("p", listOf(NagMessage("Hi")))
-        val insidePlace = state.copy(insideGeofenceTriggerIds = setOf("g"))
 
-        for (stub in listOf(place, unlock)) {
-            for (mode in ComboMode.entries) {
-                val routine = first.copy(triggers = listOf(stub), comboMode = mode)
-                assertFalse("$stub $mode", RoutineEvaluator.isRoutineActive(routine, insidePlace, now))
-            }
+        for (mode in ComboMode.entries) {
+            assertFalse("$mode", isActive(first.copy(triggers = listOf(unlock), comboMode = mode)))
+        }
+    }
+
+    @Test
+    fun locationRoutineFiresOnlyInsideItsGeofences() {
+        val routine = first.copy(triggers = listOf(place("g")))
+
+        assertEquals(routine, evaluate(listOf(routine), insideGeofence("g")).routineToShow)
+        assertNull(evaluate(listOf(routine), insideGeofence("other")).routineToShow)
+        assertNull(evaluate(listOf(routine)).routineToShow)
+    }
+
+    @Test
+    fun comboModeCombinesLocationWithUsageAndTimeWindow() {
+        val inside = place("g")
+        val outside = place("other")
+        val satisfied = listOf(met, window("22:00", "23:00"))
+        val unsatisfied = listOf(unmet, window("23:00", "23:30"))
+        fun isActive(mode: ComboMode, vararg triggers: Trigger) = RoutineEvaluator.isRoutineActive(
+            first.copy(triggers = triggers.toList(), comboMode = mode),
+            insideGeofence("g"),
+            now,
+            zone,
+        )
+
+        for (other in satisfied) {
+            assertTrue("$other", isActive(ComboMode.ALL, inside, other))
+            assertFalse("$other", isActive(ComboMode.ALL, outside, other))
+            assertTrue("$other", isActive(ComboMode.ANY, outside, other))
+        }
+        for (other in unsatisfied) {
+            assertFalse("$other", isActive(ComboMode.ALL, inside, other))
+            assertTrue("$other", isActive(ComboMode.ANY, inside, other))
+            assertFalse("$other", isActive(ComboMode.ANY, outside, other))
         }
     }
 
@@ -228,6 +257,10 @@ class RoutineEvaluatorTest {
 
     private fun window(start: String, end: String) =
         Trigger.TimeWindow("t", setOf(DayOfWeek.TUESDAY), LocalTime.parse(start), LocalTime.parse(end))
+
+    private fun place(id: String) = Trigger.LocationGeofence(id, listOf(LocationEntry(addressOrCoords = "0,0")))
+
+    private fun insideGeofence(id: String) = state.copy(insideGeofenceTriggerIds = setOf(id))
 
     private fun usage(id: String, thresholdMinutes: Int) = Trigger.AppUsage(id, setOf("com.a"), thresholdMinutes)
 

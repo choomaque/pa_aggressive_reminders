@@ -3,6 +3,7 @@ package com.example.pa_aggressive_reminders.ui
 import com.example.pa_aggressive_reminders.data.LocationEntry
 import java.time.LocalTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -37,6 +38,27 @@ class EditorInputTest {
 
         assertEquals(existing.first(), locations.first())
         assertEquals(listOf("Shop 1", "Shop 2", "Shop 3"), locations.map { it.addressOrCoords })
+    }
+
+    @Test
+    fun linesWithCoordinatesAreResolvedImmediately() {
+        val placeUrl = "https://www.google.com/maps/place/Estanco+Centro/@38.34,-0.48,17z/data=!8m2!3d38.3452!4d-0.4815"
+
+        val (plain, place) = addLocationLines(emptyList(), "38.3452, -0.4815\n$placeUrl")
+
+        assertEquals(listOf(38.3452, -0.4815, ""), listOf(plain.latitude, plain.longitude, plain.label))
+        assertEquals(listOf(38.3452, -0.4815, "Estanco Centro"), listOf(place.latitude, place.longitude, place.label))
+        assertEquals(placeUrl, place.addressOrCoords)
+    }
+
+    @Test
+    fun otherLinesWaitForALookup() {
+        val lines = listOf("Calle Mayor 1, Alicante", "https://maps.app.goo.gl/AbC123", "95, 10", "https://example.com")
+
+        for (location in addLocationLines(emptyList(), lines.joinToString("\n"))) {
+            assertFalse(location.addressOrCoords, location.isResolved)
+            assertNull(location.addressOrCoords, location.lookupIssue)
+        }
     }
 
     @Test

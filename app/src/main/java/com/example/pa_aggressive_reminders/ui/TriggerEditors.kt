@@ -1,6 +1,7 @@
 package com.example.pa_aggressive_reminders.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -32,26 +33,34 @@ import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.pa_aggressive_reminders.R
+import com.example.pa_aggressive_reminders.ReminderApp
 import com.example.pa_aggressive_reminders.data.LocationEntry
+import com.example.pa_aggressive_reminders.data.LocationIssue
 import com.example.pa_aggressive_reminders.data.MessageOrder
 import com.example.pa_aggressive_reminders.data.NagMessage
 import com.example.pa_aggressive_reminders.data.Trigger
 import com.example.pa_aggressive_reminders.system.LaunchableApp
 import com.example.pa_aggressive_reminders.system.loadLaunchableApps
+import com.example.pa_aggressive_reminders.system.withLookup
 import com.example.pa_aggressive_reminders.ui.theme.ReminderTheme
 import java.time.DayOfWeek
 import java.time.LocalTime
@@ -62,6 +71,7 @@ import kotlinx.coroutines.withContext
 
 private val ThresholdRange = 1..24 * 60
 private val RadiusRange = 1..100_000
+private const val MIN_RELIABLE_RADIUS = 100
 private val TimeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 
 @get:StringRes
@@ -78,7 +88,7 @@ internal val Trigger.comingInSlice: Int?
     get() = when (this) {
         is Trigger.AppUsage -> null
         is Trigger.TimeWindow -> null
-        is Trigger.LocationGeofence -> 5
+        is Trigger.LocationGeofence -> null
         is Trigger.PhoneUnlock -> 7
     }
 
@@ -125,7 +135,12 @@ internal fun TriggerEditor(trigger: Trigger, onSave: (Trigger) -> Unit, onNaviga
         }
 
         is Trigger.TimeWindow -> TimeWindowEditor(trigger, onSave, onNavigateBack)
-        is Trigger.LocationGeofence -> LocationEditor(trigger, onSave, onNavigateBack)
+        is Trigger.LocationGeofence -> {
+            val resolver = (LocalContext.current.applicationContext as ReminderApp).container.locationResolver
+            val lookups by resolver.results.collectAsStateWithLifecycle()
+            LocationEditor(trigger, lookups, resolver::resolve, resolver::retry, onSave, onNavigateBack)
+        }
+
         is Trigger.PhoneUnlock -> PhoneUnlockEditor(trigger, onSave, onNavigateBack)
     }
 }
@@ -389,12 +404,24 @@ private val DayOfWeek.shortName: Int
         DayOfWeek.SUNDAY -> R.string.day_sunday
     }
 
+/** [lookups] holds finished lookups by entry id. They keep arriving while the editor is open. */
 @Composable
-private fun LocationEditor(trigger: Trigger.LocationGeofence, onSave: (Trigger) -> Unit, onNavigateBack: () -> Unit) {
+private fun LocationEditor(
+    trigger: Trigger.LocationGeofence,
+    lookups: Map<String, LocationEntry>,
+    onLookUp: (List<LocationEntry>) -> Unit,
+    onRetry: (List<LocationEntry>) -> Unit,
+    onSave: (Trigger) -> Unit,
+    onNavigateBack: () -> Unit,
+) {
     var locations by retain { mutableStateOf(trigger.locations) }
     var radius by retain { mutableStateOf(trigger.radiusMeters.toInt().toString()) }
     var input by retain { mutableStateOf("") }
     var saveAttempted by retain { mutableStateOf(false) }
+
+    val current = remember(locations, lookups) { locations.map { it.withLookup(lookups) } }
+    val failed = current.filter { !it.isResolved && it.lookupIssue != null }
+    LaunchedEffect(locations) { onLookUp(locations) }
 
     TriggerEditorScaffold(
         trigger = trigger,
@@ -406,6 +433,7 @@ private fun LocationEditor(trigger: Trigger.LocationGeofence, onSave: (Trigger) 
             input = ""
             val meters = parseNumberInput(radius, RadiusRange)
             if (meters != null && locations.isNotEmpty()) {
+                onLookUp(locations) // The lines added just now. Lookups go on after this editor closes.
                 onSave(trigger.copy(locations = locations, radiusMeters = meters.toFloat()))
             }
         },
@@ -419,6 +447,15 @@ private fun LocationEditor(trigger: Trigger.LocationGeofence, onSave: (Trigger) 
                 range = RadiusRange,
                 modifier = Modifier.fillMaxWidth(),
             )
+            val meters = parseNumberInput(radius, RadiusRange)
+            if (meters != null && meters < MIN_RELIABLE_RADIUS) {
+                Text(
+                    stringResource(R.string.location_radius_hint),
+                    modifier = Modifier.padding(start = 16.dp, top = 4.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
         }
         item {
             OutlinedTextField(
@@ -444,23 +481,99 @@ private fun LocationEditor(trigger: Trigger.LocationGeofence, onSave: (Trigger) 
         }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    pluralStringResource(R.plurals.trigger_location_summary, locations.size, locations.size),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        pluralStringResource(R.plurals.trigger_location_summary, locations.size, locations.size),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    if (locations.isNotEmpty()) {
+                        val readyCount = current.count { it.isResolved }
+                        Text(
+                            if (failed.isEmpty()) {
+                                stringResource(R.string.location_progress, readyCount, current.size)
+                            } else {
+                                stringResource(
+                                    R.string.location_progress_failed,
+                                    readyCount,
+                                    current.size,
+                                    failed.size,
+                                )
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
                 TextButton({ locations = emptyList() }, enabled = locations.isNotEmpty()) {
                     Text(stringResource(R.string.location_clear))
                 }
             }
         }
-        items(locations, key = { it.id }) { location ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(location.addressOrCoords, modifier = Modifier.weight(1f))
-                TextButton({ locations = locations - location }) { Text(stringResource(R.string.remove)) }
+        if (failed.isNotEmpty()) {
+            item {
+                OutlinedButton(
+                    onClick = {
+                        val failedIds = failed.mapTo(mutableSetOf()) { it.id }
+                        locations = locations.map { if (it.id in failedIds) it.copy(lookupIssue = null) else it }
+                        onRetry(failed)
+                    },
+                ) {
+                    Text(stringResource(R.string.location_retry))
+                }
             }
         }
+        items(current, key = { it.id }) { location ->
+            LocationRow(location, onRemove = { locations = locations.filterNot { it.id == location.id } })
+        }
     }
+}
+
+/** Tapping a location with known coordinates opens it in Google Maps. */
+@Composable
+private fun LocationRow(location: LocationEntry, onRemove: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
+    val mapsUrl = location.canonicalMapsUrl
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clickable(
+                    enabled = mapsUrl != null,
+                    onClickLabel = stringResource(R.string.location_open_map),
+                    onClick = { mapsUrl?.let(uriHandler::openUri) },
+                )
+                .heightIn(min = 48.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(location.label.ifBlank { location.addressOrCoords }, overflow = TextOverflow.Ellipsis, maxLines = 2)
+            Text(
+                locationStatus(location),
+                color = when {
+                    location.isResolved -> MaterialTheme.colorScheme.primary
+                    location.lookupIssue != null -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        TextButton(onRemove) { Text(stringResource(R.string.remove)) }
+    }
+}
+
+@Composable
+private fun locationStatus(location: LocationEntry): String = when {
+    location.isResolved -> stringResource(
+        R.string.location_ready,
+        String.format(Locale.ROOT, "%.5f, %.5f", location.latitude, location.longitude),
+    )
+
+    else -> stringResource(
+        when (location.lookupIssue) {
+            null -> R.string.location_pending
+            LocationIssue.NOT_FOUND -> R.string.location_not_found
+            LocationIssue.OFFLINE -> R.string.location_offline
+            LocationIssue.INVALID_LINK -> R.string.location_invalid_link
+        },
+    )
 }
 
 @Composable
@@ -565,7 +678,23 @@ private fun TimeWindowEditorPreview() {
 private fun LocationEditorPreview() {
     ReminderTheme {
         LocationEditor(
-            trigger = Trigger.LocationGeofence(locations = List(250) { LocationEntry(addressOrCoords = "Shop $it") }),
+            trigger = Trigger.LocationGeofence(
+                locations = listOf(
+                    LocationEntry(
+                        addressOrCoords = "https://maps.app.goo.gl/AbC123",
+                        label = "Estanco Centro",
+                        latitude = 38.3452,
+                        longitude = -0.4815,
+                    ),
+                    LocationEntry(addressOrCoords = "asdf", lookupIssue = LocationIssue.NOT_FOUND),
+                    LocationEntry(addressOrCoords = "Calle Mayor 1", lookupIssue = LocationIssue.OFFLINE),
+                    LocationEntry(addressOrCoords = "https://example.com", lookupIssue = LocationIssue.INVALID_LINK),
+                ) + List(246) { LocationEntry(addressOrCoords = "Shop $it") },
+                radiusMeters = 50f,
+            ),
+            lookups = emptyMap(),
+            onLookUp = {},
+            onRetry = {},
             onSave = {},
             onNavigateBack = {},
         )

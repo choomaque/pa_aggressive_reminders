@@ -4,6 +4,7 @@ import java.time.DayOfWeek
 import java.time.LocalTime
 import kotlinx.serialization.builtins.ListSerializer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -23,6 +24,9 @@ class ModelsTest {
                 latitude = 52.520008,
                 longitude = -13.404954,
             ),
+            LocationEntry(addressOrCoords = "Nowhere 1", lookupIssue = LocationIssue.NOT_FOUND),
+            LocationEntry(addressOrCoords = "https://maps.app.goo.gl/a", lookupIssue = LocationIssue.OFFLINE),
+            LocationEntry(addressOrCoords = "https://example.com", lookupIssue = LocationIssue.INVALID_LINK),
         ),
         radiusMeters = 150f,
     )
@@ -99,10 +103,42 @@ class ModelsTest {
     }
 
     @Test
+    fun locationFieldsAddedLaterUseDefaults() {
+        val entry = StoreJson.decodeFromString(
+            LocationEntry.serializer(),
+            """{"id":"e1","addressOrCoords":"Calle Mayor 1","label":"","latitude":null,"longitude":null}""",
+        )
+        val state = StoreJson.decodeFromString(
+            RuntimeState.serializer(),
+            """{"pendingRoutineIds":["r1"],"insideGeofenceTriggerIds":["g1"]}""",
+        )
+
+        assertEquals(LocationEntry(id = "e1", addressOrCoords = "Calle Mayor 1", lookupIssue = null), entry)
+        assertEquals(emptySet<String>(), state.insideGeofenceKeys)
+        assertEquals(setOf("g1"), state.insideGeofenceTriggerIds)
+    }
+
+    @Test
+    fun mapsUrlNeedsCoordinatesAndNeverUsesExponents() {
+        val entry = LocationEntry(addressOrCoords = "Shop")
+        fun query(latitude: Double, longitude: Double) =
+            entry.copy(latitude = latitude, longitude = longitude).canonicalMapsUrl
+
+        assertNull(entry.canonicalMapsUrl)
+        assertNull(entry.copy(latitude = 38.3452).canonicalMapsUrl)
+        assertEquals(
+            "https://www.google.com/maps/search/?api=1&query=38.3452,-0.4815",
+            query(38.3452, -0.4815),
+        )
+        assertEquals("https://www.google.com/maps/search/?api=1&query=38.6,0.0005", query(38.6, 0.0005))
+    }
+
+    @Test
     fun runtimeStateAndPinRecordRoundTrip() {
         val state = RuntimeState(
             lastDismissedAtMillis = mapOf("r1" to 1_700_000_000_000L),
             pendingRoutineIds = listOf("r2", "r1"),
+            insideGeofenceKeys = setOf("g:g1:e1", "g:g1:e2"),
             insideGeofenceTriggerIds = setOf("g1"),
             usageStreakStartedAtMillis = mapOf("u1" to 1_700_000_100_000L),
         )

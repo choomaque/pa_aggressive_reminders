@@ -7,7 +7,7 @@ Defines the local v1 domain model and durable on-device storage for routines, tr
 ## Requirements
 
 ### Requirement: Routine and trigger data model
-The system SHALL define `@Serializable` models for `Routine` (including `cooldownSeconds: Int = 5`, `playSound: Boolean = false`, `vibrate: Boolean = false`), `ComboMode` (`ALL`, `ANY`), a sealed `Trigger` hierarchy (`TimeWindow`, multi-address `LocationGeofence` holding `locations: List<LocationEntry>` and `radiusMeters: Float`, `AppUsage`, and `PhoneUnlock` holding `messages: List<NagMessage>` and `order: MessageOrder`), `PinRecord`, and `RuntimeState`.
+The system SHALL define `@Serializable` models for `Routine` (`cooldownSeconds = 5`, `playSound = false`, `vibrate = false`), `ComboMode`, sealed `Trigger` (`TimeWindow`, `LocationGeofence` with `locations: List<LocationEntry>` and `radiusMeters`, `AppUsage`, `PhoneUnlock`), `LocationIssue` (`NOT_FOUND`, `OFFLINE`, `INVALID_LINK`), `PinRecord`, and `RuntimeState` (`insideGeofenceKeys` and `insideGeofenceTriggerIds`, defaulting empty).
 
 #### Scenario: Round-trip serialization of all trigger types
 - **WHEN** a list containing Routines with `TimeWindow`, multi-entry `LocationGeofence` (including hundreds of `LocationEntry` items), `AppUsage`, `PhoneUnlock` (`ROUND_ROBIN` / `SHUFFLED`), and `playSound`/`vibrate` enabled is serialized to JSON and deserialized back
@@ -16,6 +16,10 @@ The system SHALL define `@Serializable` models for `Routine` (including `cooldow
 #### Scenario: Default values for missing Routine fields
 - **WHEN** a stored `Routine` JSON object omits optional fields including `cooldownSeconds`, `playSound`, and `vibrate`
 - **THEN** deserialization succeeds and assigns `cooldownSeconds = 5`, `playSound = false`, `vibrate = false`, along with the other field defaults
+
+#### Scenario: Default values for missing LocationEntry and RuntimeState fields
+- **WHEN** stored JSON omits `LocationEntry.lookupIssue` or `RuntimeState.insideGeofenceKeys`
+- **THEN** deserialization succeeds with `lookupIssue = null` and `insideGeofenceKeys = emptySet()`
 
 #### Scenario: Default values for empty store
 - **WHEN** the app reads routines or runtime state before anything has been saved

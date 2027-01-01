@@ -1,6 +1,8 @@
 package com.example.pa_aggressive_reminders.ui
 
 import com.example.pa_aggressive_reminders.data.LocationEntry
+import com.example.pa_aggressive_reminders.engine.LocationParser
+import com.example.pa_aggressive_reminders.engine.ParsedLocation
 import java.time.LocalTime
 
 /** Keeps only digits and caps them at the end of [range]. Values below its start stay, so typing isn't disrupted. */
@@ -16,10 +18,21 @@ internal fun parseNumberInput(text: String, range: IntRange): Int? = text.toIntO
 /** Moves [end] 30 minutes past [start] if they are equal, wrapping past midnight. */
 internal fun separateEnd(start: LocalTime, end: LocalTime): LocalTime = if (start == end) start.plusMinutes(30) else end
 
-/** Appends each new, non-blank line of [text] to [existing]. */
+/** Appends each new, non-blank line of [text] to [existing], with coordinates if it contains them. */
 internal fun addLocationLines(existing: List<LocationEntry>, text: String): List<LocationEntry> {
     val known = existing.mapTo(mutableSetOf()) { it.addressOrCoords }
     return existing + text.lines().map(String::trim)
         .filter { it.isNotEmpty() && known.add(it) }
-        .map { LocationEntry(addressOrCoords = it) }
+        .map(::newLocation)
+}
+
+private fun newLocation(text: String): LocationEntry = when (val parsed = LocationParser.parse(text)) {
+    is ParsedLocation.Coordinates -> LocationEntry(
+        addressOrCoords = text,
+        label = parsed.label,
+        latitude = parsed.latitude,
+        longitude = parsed.longitude,
+    )
+
+    else -> LocationEntry(addressOrCoords = text)
 }

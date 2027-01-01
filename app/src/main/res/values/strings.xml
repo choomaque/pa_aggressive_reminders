@@ -132,6 +132,16 @@
     <string name="location_add">Add</string>
     <string name="location_clear">Clear all</string>
     <string name="location_none">Add at least one location</string>
+    <string name="location_radius_hint">Under 100 m may be unreliable, especially indoors.</string>
+    <string name="location_progress">%1$d / %2$d ready</string>
+    <string name="location_progress_failed">%1$d / %2$d ready · %3$d failed</string>
+    <string name="location_retry">Retry failed</string>
+    <string name="location_ready">Ready · %1$s</string>
+    <string name="location_pending">Looking up…</string>
+    <string name="location_not_found">Couldn\'t find</string>
+    <string name="location_offline">Needs internet</string>
+    <string name="location_invalid_link">Unsupported link</string>
+    <string name="location_open_map">Open in Google Maps</string>
 
     <string name="phone_unlock_round_robin">In order</string>
     <string name="phone_unlock_shuffled">Shuffled</string>

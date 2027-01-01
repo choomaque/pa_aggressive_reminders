@@ -1,5 +1,6 @@
 package com.example.pa_aggressive_reminders.data
 
+import com.example.pa_aggressive_reminders.engine.LocationParser
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.util.UUID
@@ -34,6 +35,11 @@ enum class ComboMode { ALL, ANY }
 @Serializable
 enum class MessageOrder { ROUND_ROBIN, SHUFFLED }
 
+/** Why a location's coordinates couldn't be looked up. */
+@Serializable
+enum class LocationIssue { NOT_FOUND, OFFLINE, INVALID_LINK }
+
+/** Waits to be looked up while it has neither coordinates nor a [lookupIssue]. */
 @Serializable
 data class LocationEntry(
     val id: String = UUID.randomUUID().toString(),
@@ -42,7 +48,18 @@ data class LocationEntry(
     val label: String = "",
     val latitude: Double? = null,
     val longitude: Double? = null,
-)
+    val lookupIssue: LocationIssue? = null,
+) {
+    val isResolved: Boolean get() = latitude != null && longitude != null
+
+    /** Opens the exact spot in Google Maps, or null until the coordinates are known. */
+    val canonicalMapsUrl: String?
+        get() = if (latitude != null && longitude != null) {
+            LocationParser.canonicalMapsUrl(latitude, longitude)
+        } else {
+            null
+        }
+}
 
 @Serializable
 data class NagMessage(
@@ -112,7 +129,9 @@ data class RuntimeState(
     val lastDismissedAtMillis: Map<String, Long> = emptyMap(),
     /** Routine ids waiting to be shown, in FIFO order. */
     val pendingRoutineIds: List<String> = emptyList(),
-    /** Ids of geofence triggers the device is currently inside. */
+    /** Request ids of the individual geofences the device is currently inside. */
+    val insideGeofenceKeys: Set<String> = emptySet(),
+    /** Ids of geofence triggers the device is currently inside, derived from [insideGeofenceKeys]. */
     val insideGeofenceTriggerIds: Set<String> = emptySet(),
     /** App-usage trigger id to the start of its current unbroken streak. */
     val usageStreakStartedAtMillis: Map<String, Long> = emptyMap(),

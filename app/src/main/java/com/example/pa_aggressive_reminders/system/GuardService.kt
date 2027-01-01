@@ -12,6 +12,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.location.LocationManager
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
@@ -49,9 +50,14 @@ class GuardService : Service() {
     /** Changed only under [evaluationMutex], so an evaluation never sees a half-finished close. */
     private var shownRoutineId: String? = null
 
-    private val screenReceiver = object : BroadcastReceiver() {
+    private val systemEventReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) stopPolling()
+            when (intent.action) {
+                LocationManager.PROVIDERS_CHANGED_ACTION -> container.syncGeofences(force = true)
+                Intent.ACTION_SCREEN_OFF -> stopPolling()
+                // Only acts if the last attempt failed, for example because there was no location fix after booting.
+                else -> container.syncGeofences()
+            }
             requestEvaluation()
         }
     }
@@ -63,27 +69,37 @@ class GuardService : Service() {
             return
         }
         isGuarding = true
-        val screenEvents = IntentFilter().apply {
+        val systemEvents = IntentFilter().apply {
             addAction(Intent.ACTION_USER_PRESENT)
             addAction(Intent.ACTION_SCREEN_OFF)
             // Waking the phone before it locks itself sends no ACTION_USER_PRESENT.
             addAction(Intent.ACTION_SCREEN_ON)
+            // Android 17 doesn't deliver this one to receivers declared in the manifest.
+            addAction(LocationManager.PROVIDERS_CHANGED_ACTION)
         }
         // SystemUI sends ACTION_USER_PRESENT under its own uid, so a non-exported receiver never gets it.
         // Exporting is safe: only the system may send these actions.
-        registerReceiver(screenReceiver, screenEvents, RECEIVER_EXPORTED)
-        scope.launch { container.routineStore.routines.collect { evaluateNow() } }
+        registerReceiver(systemEventReceiver, systemEvents, RECEIVER_EXPORTED)
+        scope.launch {
+            container.routineStore.routines.collect { routines ->
+                // Both outlive this service, which the evaluation stops once nothing is enabled.
+                container.locationResolver.resolvePending(routines)
+                container.syncGeofences()
+                evaluateNow()
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!isGuarding) return START_NOT_STICKY
         lastStartId = startId
+        if (intent?.getBooleanExtra(EXTRA_RESYNC_GEOFENCES, false) == true) container.syncGeofences(force = true)
         requestEvaluation()
         return START_STICKY
     }
 
     override fun onDestroy() {
-        if (isGuarding) unregisterReceiver(screenReceiver)
+        if (isGuarding) unregisterReceiver(systemEventReceiver)
         scope.cancel()
         // Nothing would handle its Close button anymore.
         if (shownRoutineId != null) container.overlayController.dismiss()
@@ -135,7 +151,15 @@ class GuardService : Service() {
                 !container.overlayController.isShowing, // The test overlay may be up.
         )
         result.routineToShow?.let(::show)
-        if (result.updatedState != storedState) container.runtimeStateStore.update { result.updatedState }
+        if (result.updatedState != storedState) {
+            // Only what was computed here: a geofence transition may have been saved in the meantime.
+            container.runtimeStateStore.update {
+                it.copy(
+                    pendingRoutineIds = result.updatedState.pendingRoutineIds,
+                    usageStreakStartedAtMillis = result.updatedState.usageStreakStartedAtMillis,
+                )
+            }
+        }
 
         val nextWakeAtMillis = result.nextWakeAtMillis
         if (nextWakeAtMillis == null) {
@@ -222,11 +246,13 @@ class GuardService : Service() {
         private const val CHANNEL_ID = "guard_status"
         private const val NOTIFICATION_ID = 1
         private const val POLL_INTERVAL_MS = 15_000L
+        private const val EXTRA_RESYNC_GEOFENCES = "resync_geofences"
 
         /** Starts the service, or makes a running one evaluate again. */
-        fun start(context: Context) {
+        fun start(context: Context, resyncGeofences: Boolean = false) {
+            val intent = Intent(context, GuardService::class.java).putExtra(EXTRA_RESYNC_GEOFENCES, resyncGeofences)
             try {
-                context.startForegroundService(Intent(context, GuardService::class.java))
+                context.startForegroundService(intent)
             } catch (e: ForegroundServiceStartNotAllowedException) {
                 Log.w(TAG, "Not allowed to start from the background right now", e)
             }

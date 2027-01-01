@@ -48,6 +48,13 @@ private val RequiredPermissions = listOf(
     AppPermission.EXACT_ALARMS,
     AppPermission.NOTIFICATIONS,
 )
+private val LocationPermissions = listOf(AppPermission.FINE_LOCATION, AppPermission.BACKGROUND_LOCATION)
+
+/** Location is only asked for once an enabled routine depends on it. */
+internal fun requiredPermissions(routines: List<Routine>): List<AppPermission> {
+    val usesLocation = routines.any { it.enabled && it.triggers.any { trigger -> trigger is Trigger.LocationGeofence } }
+    return if (usesLocation) RequiredPermissions + LocationPermissions else RequiredPermissions
+}
 
 /** [routines] is null while loading. */
 @Composable
@@ -67,7 +74,7 @@ fun RoutineListScreen(
 
     RoutineListContent(
         routines = routines,
-        missingPermissions = RequiredPermissions.filterNot(status::isGranted),
+        missingPermissions = requiredPermissions(routines.orEmpty()).filterNot(status::isGranted),
         onEnabledChange = onEnabledChange,
         onAdd = onAdd,
         onEdit = onEdit,

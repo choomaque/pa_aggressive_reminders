@@ -12,20 +12,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
-import com.example.pa_aggressive_reminders.data.Routine
 import com.example.pa_aggressive_reminders.system.GuardService
 import com.example.pa_aggressive_reminders.ui.PermissionsScreen
 import com.example.pa_aggressive_reminders.ui.RoutineEditorScreen
 import com.example.pa_aggressive_reminders.ui.RoutineListScreen
 import com.example.pa_aggressive_reminders.ui.theme.ReminderTheme
 import java.io.Serializable
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 
 /** Serializable so the current screen survives activity recreation. */
 private sealed interface Screen : Serializable {
@@ -44,7 +36,6 @@ private sealed interface Screen : Serializable {
 class MainActivity : ComponentActivity() {
 
     private val container by lazy { (application as ReminderApp).container }
-    private val saveMutex = Mutex()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,6 +43,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             ReminderTheme { AppScreens() }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // The user may be back from granting a location permission. Only acts if the last attempt didn't succeed.
+        container.syncGeofences()
     }
 
     @Composable
@@ -70,7 +67,7 @@ class MainActivity : ComponentActivity() {
             Screen.RoutineList -> RoutineListScreen(
                 routines = routines,
                 onEnabledChange = { id, enabled ->
-                    updateRoutines { all -> all.map { if (it.id == id) it.copy(enabled = enabled) else it } }
+                    container.updateRoutines { all -> all.map { if (it.id == id) it.copy(enabled = enabled) else it } }
                 },
                 onAdd = { screen = Screen.RoutineEditor(routineId = null) },
                 onEdit = { screen = Screen.RoutineEditor(it) },
@@ -81,7 +78,7 @@ class MainActivity : ComponentActivity() {
                 RoutineEditorScreen(
                     routine = loaded.find { it.id == current.routineId },
                     onSave = { saved ->
-                        updateRoutines { all ->
+                        container.updateRoutines { all ->
                             if (all.any { it.id == saved.id }) {
                                 all.map { if (it.id == saved.id) saved else it }
                             } else {
@@ -91,7 +88,7 @@ class MainActivity : ComponentActivity() {
                         showList()
                     },
                     onDelete = { id ->
-                        updateRoutines { all -> all.filterNot { it.id == id } }
+                        container.updateRoutines { all -> all.filterNot { it.id == id } }
                         showList()
                     },
                     onNavigateBack = showList,
@@ -107,17 +104,6 @@ class MainActivity : ComponentActivity() {
                 },
                 onNavigateBack = showList,
             )
-        }
-    }
-
-    /** Applies [transform] to the stored list, so quick successive edits can't overwrite each other. */
-    private fun updateRoutines(transform: (List<Routine>) -> List<Routine>) {
-        lifecycleScope.launch {
-            withContext(NonCancellable) { // Rotating right after a tap must not lose the edit.
-                saveMutex.withLock {
-                    container.routineStore.save(transform(container.routineStore.routines.first()))
-                }
-            }
         }
     }
 }
