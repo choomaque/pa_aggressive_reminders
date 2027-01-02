@@ -84,15 +84,6 @@ internal val Trigger.typeName: Int
         is Trigger.PhoneUnlock -> R.string.trigger_phone_unlock
     }
 
-/** The slice that will make this trigger work, or null if it already does. */
-internal val Trigger.comingInSlice: Int?
-    get() = when (this) {
-        is Trigger.AppUsage -> null
-        is Trigger.TimeWindow -> null
-        is Trigger.LocationGeofence -> null
-        is Trigger.PhoneUnlock -> 7
-    }
-
 @Composable
 internal fun triggerSummary(trigger: Trigger): String = when (trigger) {
     is Trigger.AppUsage -> pluralStringResource(
@@ -206,21 +197,10 @@ private fun TriggerEditorScaffold(
             LazyColumn(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                trigger.comingInSlice?.let { slice -> item { StubBadge(slice) } }
-                content()
-            }
+                content = content,
+            )
         }
     }
-}
-
-@Composable
-internal fun StubBadge(slice: Int) {
-    Text(
-        stringResource(R.string.trigger_stub, slice),
-        color = MaterialTheme.colorScheme.tertiary,
-        style = MaterialTheme.typography.labelLarge,
-    )
 }
 
 /** [apps] is null while loading. */

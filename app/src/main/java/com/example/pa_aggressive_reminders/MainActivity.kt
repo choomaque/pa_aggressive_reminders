@@ -222,6 +222,12 @@ class MainActivity : ComponentActivity() {
                             container.overlayController.show(
                                 title = getString(R.string.test_overlay_title),
                                 description = getString(R.string.test_overlay_description),
+                                // Shows a reminder queued behind it. Nothing else may evaluate until the next unlock.
+                                onClosed = { dismissedByUser ->
+                                    if (dismissedByUser && routines.orEmpty().any { it.enabled }) {
+                                        GuardService.start(applicationContext)
+                                    }
+                                },
                             )
                         },
                         modifier = modifier,
@@ -247,6 +253,7 @@ class MainActivity : ComponentActivity() {
                         closeEditor(id)
                     },
                     onNavigateBack = ::closeEditor,
+                    existingRoutines = loaded,
                     initialDraft = resumedDraft.takeIf { current.fromDraft },
                     onRegisterDraftProvider = { draftSnapshotProvider = it },
                 )

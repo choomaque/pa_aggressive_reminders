@@ -119,6 +119,22 @@ class ModelsTest {
     }
 
     @Test
+    fun phoneUnlockFieldsAddedLaterUseDefaults() {
+        fun decode(json: String) = StoreJson.decodeFromString(RuntimeState.serializer(), json)
+
+        val before = decode("""{"lastDismissedAtMillis":{"r1":5},"pendingRoutineIds":["r1"]}""")
+        assertEquals(mapOf("r1" to 5L), before.lastDismissedAtMillis)
+        assertEquals(listOf("r1"), before.pendingRoutineIds)
+        assertEquals(emptySet<String>(), before.pendingUnlockRoutineIds)
+        assertEquals(emptyMap<String, UnlockMessageCursor>(), before.unlockMessageCursors)
+
+        assertEquals(
+            mapOf("p1" to UnlockMessageCursor(nextIndex = 0, remainingBag = emptyList(), lastIndex = null)),
+            decode("""{"unlockMessageCursors":{"p1":{}}}""").unlockMessageCursors,
+        )
+    }
+
+    @Test
     fun mapsUrlNeedsCoordinatesAndNeverUsesExponents() {
         val entry = LocationEntry(addressOrCoords = "Shop")
         fun query(latitude: Double, longitude: Double) =
@@ -141,6 +157,11 @@ class ModelsTest {
             insideGeofenceKeys = setOf("g:g1:e1", "g:g1:e2"),
             insideGeofenceTriggerIds = setOf("g1"),
             usageStreakStartedAtMillis = mapOf("u1" to 1_700_000_100_000L),
+            pendingUnlockRoutineIds = setOf("r1"),
+            unlockMessageCursors = mapOf(
+                "p1" to UnlockMessageCursor(nextIndex = 2, lastIndex = 1),
+                "p2" to UnlockMessageCursor(remainingBag = listOf(2, 0), lastIndex = 1),
+            ),
         )
         val pin = PinRecord("c2FsdA==", "aGFzaA==", iterations = 600_000, failedAttempts = 5, lockedUntilEpochMillis = 42L)
 

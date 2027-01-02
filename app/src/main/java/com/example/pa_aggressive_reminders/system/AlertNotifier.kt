@@ -16,8 +16,9 @@ class AlertNotifier(private val context: Context) {
 
     private val notificationManager by lazy { context.getSystemService(NotificationManager::class.java) }
 
-    fun alert(routine: Routine) {
-        if (routine.playSound) attempt("sound") { playSound(routine) }
+    /** [title] and [description] are what the overlay shows, which may be a phone-unlock message. */
+    fun alert(routine: Routine, title: String = routine.title, description: String = routine.description) {
+        if (routine.playSound) attempt("sound") { playSound(title, description) }
         if (routine.vibrate) attempt("vibration", ::vibrate)
     }
 
@@ -28,7 +29,7 @@ class AlertNotifier(private val context: Context) {
      * Lets the system play the sound through a notification. Android 17 mutes sound the app plays itself while
      * [GuardService] was started in the background, e.g. after a reboot, and the app hasn't been opened since.
      */
-    private fun playSound(routine: Routine) {
+    private fun playSound(title: String, description: String) {
         val channel = NotificationChannel(
             CHANNEL_ID,
             context.getString(R.string.alert_channel_name),
@@ -38,8 +39,8 @@ class AlertNotifier(private val context: Context) {
         notificationManager.createNotificationChannel(channel)
         val notification = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(routine.title)
-            .setContentText(routine.description)
+            .setContentTitle(title)
+            .setContentText(description)
             .setCategory(Notification.CATEGORY_REMINDER)
             .build()
         notificationManager.notify(NOTIFICATION_ID, notification)

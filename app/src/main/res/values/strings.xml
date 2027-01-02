@@ -93,7 +93,6 @@
     <string name="trigger_time_window">Time window</string>
     <string name="trigger_location">Location</string>
     <string name="trigger_phone_unlock">Phone unlock</string>
-    <string name="trigger_stub">Coming in Slice %1$d (saved now, inactive)</string>
     <plurals name="trigger_app_usage_summary">
         <item quantity="one">%1$d app for %2$d min</item>
         <item quantity="other">%1$d apps for %2$d min</item>
@@ -158,6 +157,10 @@
     <string name="phone_unlock_add_message">Add message</string>
     <string name="phone_unlock_title_required">Every message needs a title</string>
     <string name="phone_unlock_none">Add at least one message</string>
+    <string name="phone_unlock_duplicate">A routine can have only one Phone unlock trigger. Remove the others.</string>
+    <string name="phone_unlock_second_standalone">Another routine already uses Phone unlock on its own. Add a different trigger here and choose \"All must match\".</string>
+    <string name="phone_unlock_conflicts_with_any">Another routine combines Phone unlock with \"Any can match\". Change it to \"All must match\" or remove its Phone unlock trigger first.</string>
+    <string name="phone_unlock_must_use_all">Another routine already uses Phone unlock on its own, so choose \"All must match\" here.</string>
 
     <string name="pin_enter">Enter your PIN</string>
     <string name="pin_enter_current">Enter your current PIN</string>

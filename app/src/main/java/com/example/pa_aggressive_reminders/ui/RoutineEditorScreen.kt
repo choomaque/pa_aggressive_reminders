@@ -1,6 +1,7 @@
 package com.example.pa_aggressive_reminders.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,8 @@ import com.example.pa_aggressive_reminders.data.NagMessage
 import com.example.pa_aggressive_reminders.data.Routine
 import com.example.pa_aggressive_reminders.data.RoutineDraft
 import com.example.pa_aggressive_reminders.data.Trigger
+import com.example.pa_aggressive_reminders.engine.PhoneUnlockIssue
+import com.example.pa_aggressive_reminders.engine.PhoneUnlockPolicy
 import com.example.pa_aggressive_reminders.overlay.OverlayCooldown
 import com.example.pa_aggressive_reminders.ui.theme.ReminderTheme
 import java.time.DayOfWeek
@@ -56,8 +59,9 @@ private val CooldownRange = OverlayCooldown.MIN_SECONDS..OverlayCooldown.MAX_SEC
 
 /**
  * Creates a routine when [routine] is null. Starts from [initialDraft] if there is one. Later changes to either don't
- * replace what the user has typed. [onRegisterDraftProvider] receives a function that returns the unsaved edits, or null
- * if there are none. It receives null on closing.
+ * replace what the user has typed. [existingRoutines] are all saved routines, which limit how this one may use phone
+ * unlock. [onRegisterDraftProvider] receives a function that returns the unsaved edits, or null if there are none. It
+ * receives null on closing.
  */
 @Composable
 fun RoutineEditorScreen(
@@ -65,6 +69,7 @@ fun RoutineEditorScreen(
     onSave: (Routine) -> Unit,
     onDelete: (routineId: String) -> Unit,
     onNavigateBack: (routineId: String) -> Unit,
+    existingRoutines: List<Routine> = emptyList(),
     initialDraft: RoutineDraft? = null,
     onRegisterDraftProvider: ((() -> RoutineDraft?)?) -> Unit = {},
 ) {
@@ -106,6 +111,7 @@ fun RoutineEditorScreen(
         )
     } else {
         BackHandler { onNavigateBack(draft.id) }
+        val unlockIssue = PhoneUnlockPolicy.findIssue(draft, existingRoutines)
         RoutineForm(
             isNew = baseline.isNew,
             draft = draft,
@@ -115,6 +121,7 @@ fun RoutineEditorScreen(
             cooldown = cooldown,
             onCooldownChange = { cooldown = it },
             showTitleError = saveAttempted && draft.title.isBlank(),
+            unlockIssue = unlockIssue.takeIf { saveAttempted },
             scrollState = scrollState,
             onEditTrigger = { editedTrigger = it },
             onSave = {
@@ -123,6 +130,8 @@ fun RoutineEditorScreen(
                 val cooldownSeconds = parseNumberInput(cooldown, CooldownRange)
                 if (draft.title.isBlank() || timesPerHour == null || cooldownSeconds == null) {
                     scope.launch { scrollState.animateScrollTo(0) } // The fields with errors are at the top.
+                } else if (unlockIssue != null) {
+                    scope.launch { scrollState.animateScrollTo(scrollState.maxValue) } // The triggers are at the bottom.
                 } else {
                     onSave(
                         draft.copy(
@@ -168,6 +177,7 @@ private fun RoutineForm(
     cooldown: String,
     onCooldownChange: (String) -> Unit,
     showTitleError: Boolean,
+    unlockIssue: PhoneUnlockIssue?,
     scrollState: ScrollState,
     onEditTrigger: (Trigger) -> Unit,
     onSave: () -> Unit,
@@ -240,6 +250,9 @@ private fun RoutineForm(
                 selected = draft.comboMode,
                 onSelect = { onDraftChange(draft.copy(comboMode = it)) },
             )
+            if (unlockIssue != null) {
+                Text(stringResource(unlockIssue.message), color = MaterialTheme.colorScheme.error)
+            }
             for (trigger in draft.triggers) {
                 TriggerCard(
                     trigger = trigger,
@@ -247,7 +260,10 @@ private fun RoutineForm(
                     onRemove = { onDraftChange(draft.copy(triggers = draft.triggers - trigger)) },
                 )
             }
-            AddTriggerButton(onAdd = onEditTrigger)
+            AddTriggerButton(
+                offersPhoneUnlock = draft.triggers.none { it is Trigger.PhoneUnlock },
+                onAdd = onEditTrigger,
+            )
 
             if (!isNew) {
                 TextButton({ confirmDelete = true }) {
@@ -298,27 +314,31 @@ private fun TriggerCard(trigger: Trigger, onClick: () -> Unit, onRemove: () -> U
             Column(Modifier.weight(1f)) {
                 Text(stringResource(trigger.typeName), style = MaterialTheme.typography.titleSmall)
                 Text(triggerSummary(trigger), style = MaterialTheme.typography.bodyMedium)
-                trigger.comingInSlice?.let { StubBadge(it) }
             }
             TextButton(onRemove) { Text(stringResource(R.string.remove)) }
         }
     }
 }
 
+@get:StringRes
+private val PhoneUnlockIssue.message: Int
+    get() = when (this) {
+        PhoneUnlockIssue.DUPLICATE_TRIGGER_IN_ROUTINE -> R.string.phone_unlock_duplicate
+        PhoneUnlockIssue.SECOND_STANDALONE_ROUTINE -> R.string.phone_unlock_second_standalone
+        PhoneUnlockIssue.CONFLICTS_WITH_EXISTING_ANY -> R.string.phone_unlock_conflicts_with_any
+        PhoneUnlockIssue.MUST_COMBINE_WITH_ALL -> R.string.phone_unlock_must_use_all
+    }
+
 @Composable
-private fun AddTriggerButton(onAdd: (Trigger) -> Unit) {
+private fun AddTriggerButton(offersPhoneUnlock: Boolean, onAdd: (Trigger) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         OutlinedButton({ expanded = true }) { Text(stringResource(R.string.editor_add_trigger)) }
         DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
             for (trigger in remember(expanded) { newTriggers() }) {
+                if (trigger is Trigger.PhoneUnlock && !offersPhoneUnlock) continue
                 DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(stringResource(trigger.typeName))
-                            trigger.comingInSlice?.let { StubBadge(it) }
-                        }
-                    },
+                    text = { Text(stringResource(trigger.typeName)) },
                     onClick = {
                         expanded = false
                         onAdd(trigger)

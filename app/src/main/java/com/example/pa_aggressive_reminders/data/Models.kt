@@ -123,6 +123,17 @@ data class PinRecord(
     val lockedUntilEpochMillis: Long = 0L,
 )
 
+/** Where a [Trigger.PhoneUnlock] is in its rotation. All values are indices into its messages. */
+@Serializable
+data class UnlockMessageCursor(
+    /** Next message for [MessageOrder.ROUND_ROBIN]. */
+    val nextIndex: Int = 0,
+    /** Messages [MessageOrder.SHUFFLED] has yet to show in this cycle, in the order it will show them. */
+    val remainingBag: List<Int> = emptyList(),
+    /** The last message shown, or null if none was yet. */
+    val lastIndex: Int? = null,
+)
+
 @Serializable
 data class RuntimeState(
     /** Routine id to the time its nag was last dismissed. */
@@ -135,6 +146,10 @@ data class RuntimeState(
     val insideGeofenceTriggerIds: Set<String> = emptySet(),
     /** App-usage trigger id to the start of its current unbroken streak. */
     val usageStreakStartedAtMillis: Map<String, Long> = emptyMap(),
+    /** Ids of queued or showing routines that a phone unlock triggered. Keeps them due until dismissed. */
+    val pendingUnlockRoutineIds: Set<String> = emptySet(),
+    /** Phone-unlock trigger id to its place in the message rotation. */
+    val unlockMessageCursors: Map<String, UnlockMessageCursor> = emptyMap(),
 )
 
 internal object LocalTimeSerializer : KSerializer<LocalTime> {

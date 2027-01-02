@@ -19,8 +19,11 @@ import android.util.Log
 import com.example.pa_aggressive_reminders.MainActivity
 import com.example.pa_aggressive_reminders.R
 import com.example.pa_aggressive_reminders.ReminderApp
+import com.example.pa_aggressive_reminders.data.NagMessage
 import com.example.pa_aggressive_reminders.data.Routine
 import com.example.pa_aggressive_reminders.data.Trigger
+import com.example.pa_aggressive_reminders.data.UnlockMessageCursor
+import com.example.pa_aggressive_reminders.engine.MessageRotator
 import com.example.pa_aggressive_reminders.engine.RoutineEvaluator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +61,7 @@ class GuardService : Service() {
                 // Only acts if the last attempt failed, for example because there was no location fix after booting.
                 else -> container.syncGeofences()
             }
-            requestEvaluation()
+            requestEvaluation(phoneUnlocked = intent.action == Intent.ACTION_USER_PRESENT)
         }
     }
 
@@ -108,11 +111,14 @@ class GuardService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun requestEvaluation() {
-        scope.launch { evaluateNow() }
+    private fun requestEvaluation(phoneUnlocked: Boolean = false) {
+        scope.launch { evaluateNow(phoneUnlocked = phoneUnlocked) }
     }
 
-    private suspend fun evaluateNow(mayShow: Boolean = true) = evaluationMutex.withLock {
+    private suspend fun evaluateNow(
+        mayShow: Boolean = true,
+        phoneUnlocked: Boolean = false,
+    ) = evaluationMutex.withLock {
         val routines = container.routineStore.routines.first().filter { it.enabled }
         if (shownRoutineId != null && routines.none { it.id == shownRoutineId }) {
             shownRoutineId = null
@@ -149,14 +155,19 @@ class GuardService : Service() {
             currentlyShowingRoutineId = shownRoutineId,
             canShowOverlay = mayShow && isUnlocked() && permissions.isGranted(AppPermission.OVERLAY) &&
                 !container.overlayController.isShowing, // The test overlay may be up.
+            phoneUnlocked = phoneUnlocked,
         )
-        result.routineToShow?.let(::show)
-        if (result.updatedState != storedState) {
+        val cursorUpdate = result.routineToShow?.let {
+            show(it, result.showUnlockMessage, storedState.unlockMessageCursors)
+        }
+        if (result.updatedState != storedState || cursorUpdate != null) {
             // Only what was computed here: a geofence transition may have been saved in the meantime.
             container.runtimeStateStore.update {
                 it.copy(
                     pendingRoutineIds = result.updatedState.pendingRoutineIds,
+                    pendingUnlockRoutineIds = result.updatedState.pendingUnlockRoutineIds,
                     usageStreakStartedAtMillis = result.updatedState.usageStreakStartedAtMillis,
+                    unlockMessageCursors = it.unlockMessageCursors + listOfNotNull(cursorUpdate),
                 )
             }
         }
@@ -170,17 +181,32 @@ class GuardService : Service() {
         if (tracksUsage && isUnlocked()) startPolling() else stopPolling()
     }
 
-    private fun show(routine: Routine) {
+    /**
+     * With [showUnlockMessage], shows the routine's next phone-unlock message instead of its own text, if it has any.
+     * Returns the advanced cursor with its trigger id, or null if no such message was shown.
+     */
+    private fun show(
+        routine: Routine,
+        showUnlockMessage: Boolean,
+        cursors: Map<String, UnlockMessageCursor>,
+    ): Pair<String, UnlockMessageCursor>? {
+        val trigger = routine.triggers.filterIsInstance<Trigger.PhoneUnlock>()
+            .firstOrNull { it.messages.isNotEmpty() }
+            .takeIf { showUnlockMessage }
+        val pick = trigger?.let {
+            MessageRotator.pickNext(it.messages, it.order, cursors[it.id] ?: UnlockMessageCursor())
+        }
+        val message = pick?.message ?: NagMessage(routine.title, routine.description)
         val shown = container.overlayController.show(
-            title = routine.title,
-            description = routine.description,
+            title = message.title,
+            description = message.description,
             cooldownSeconds = routine.cooldownSeconds,
             onClosed = { dismissedByUser -> onOverlayClosed(routine.id, dismissedByUser) },
         )
-        if (shown) {
-            shownRoutineId = routine.id
-            container.alertNotifier.alert(routine)
-        }
+        if (!shown) return null
+        shownRoutineId = routine.id
+        container.alertNotifier.alert(routine, message.title, message.description)
+        return pick?.let { trigger.id to it.updatedCursor }
     }
 
     private fun onOverlayClosed(routineId: String, dismissedByUser: Boolean) {

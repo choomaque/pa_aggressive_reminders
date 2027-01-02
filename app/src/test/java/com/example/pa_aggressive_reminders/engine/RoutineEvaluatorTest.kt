@@ -32,6 +32,9 @@ class RoutineEvaluatorTest {
     private val first = Routine(id = "r1", title = "First", triggers = listOf(met), frequencyPerHour = 60)
     private val second = Routine(id = "r2", title = "Second", triggers = listOf(met), frequencyPerHour = 60)
 
+    private val unlock = Trigger.PhoneUnlock("p", listOf(NagMessage("Hi")))
+    private val onUnlock = Routine(id = "unlock", title = "Unlock", triggers = listOf(unlock), frequencyPerHour = 60)
+
     @Test
     fun intervalClampsFrequency() {
         assertEquals(
@@ -50,12 +53,187 @@ class RoutineEvaluatorTest {
     }
 
     @Test
-    fun stubTriggersNeverActivate() {
-        val unlock = Trigger.PhoneUnlock("p", listOf(NagMessage("Hi")))
-
+    fun unlockRoutineFiresOnlyOnUnlock() {
         for (mode in ComboMode.entries) {
-            assertFalse("$mode", isActive(first.copy(triggers = listOf(unlock), comboMode = mode)))
+            val routine = onUnlock.copy(comboMode = mode)
+
+            val other = evaluate(listOf(routine))
+            assertNull("$mode", other.routineToShow)
+            assertFalse("$mode", other.showUnlockMessage)
+            assertEquals("$mode", state, other.updatedState)
+
+            val unlocked = evaluate(listOf(routine), phoneUnlocked = true)
+            assertEquals("$mode", routine, unlocked.routineToShow)
+            assertTrue("$mode", unlocked.showUnlockMessage)
+            assertEquals("$mode", listOf("unlock"), unlocked.updatedState.pendingRoutineIds)
+            assertEquals("$mode", setOf("unlock"), unlocked.updatedState.pendingUnlockRoutineIds)
+            assertNull("$mode", unlocked.nextWakeAtMillis)
         }
+        assertNull(evaluate(listOf(onUnlock.copy(enabled = false)), phoneUnlocked = true).routineToShow)
+    }
+
+    @Test
+    fun throttledUnlockIsDroppedWithoutAWake() {
+        val unlockAndUsage = onUnlock.copy(triggers = listOf(unlock, met), comboMode = ComboMode.ALL)
+
+        for (routine in listOf(onUnlock, unlockAndUsage)) {
+            val throttled = evaluate(listOf(routine), dismissed(routine, now - minute + 1), phoneUnlocked = true)
+            assertNull(throttled.routineToShow)
+            assertEquals(emptyList<String>(), throttled.updatedState.pendingRoutineIds)
+            assertEquals(emptySet<String>(), throttled.updatedState.pendingUnlockRoutineIds)
+            assertNull(throttled.nextWakeAtMillis)
+
+            // Being due later isn't enough: it takes another unlock.
+            assertNull(evaluate(listOf(routine), throttled.updatedState, at = now + minute).routineToShow)
+            assertEquals(
+                routine,
+                evaluate(listOf(routine), throttled.updatedState, phoneUnlocked = true, at = now + minute).routineToShow,
+            )
+        }
+    }
+
+    @Test
+    fun throttledAnyRoutineStillWakesForItsOtherTrigger() {
+        val routine = onUnlock.copy(triggers = listOf(unlock, met), comboMode = ComboMode.ANY)
+
+        val throttled = evaluate(listOf(routine), dismissed(routine, now), phoneUnlocked = true)
+
+        assertEquals(now + minute, throttled.nextWakeAtMillis)
+        assertEquals(emptySet<String>(), throttled.updatedState.pendingUnlockRoutineIds)
+    }
+
+    @Test
+    fun queuedUnlockSurvivesOtherEvaluations() {
+        val routines = listOf(first, onUnlock)
+        val blocked = evaluate(routines, showing = "r1", canShow = false, phoneUnlocked = true)
+        assertEquals(listOf("unlock"), blocked.updatedState.pendingRoutineIds)
+        assertEquals(setOf("unlock"), blocked.updatedState.pendingUnlockRoutineIds)
+
+        // The screen turns off and on again, then the usage poll runs.
+        var current = blocked.updatedState
+        repeat(3) { current = evaluate(routines, current, showing = "r1", canShow = false).updatedState }
+        assertEquals(blocked.updatedState, current)
+
+        val afterClose = evaluate(routines, RoutineEvaluator.markDismissed(current, "r1", now))
+        assertEquals(onUnlock, afterClose.routineToShow)
+        assertTrue(afterClose.showUnlockMessage)
+    }
+
+    @Test
+    fun dismissingUnlockRoutineEndsItsLatch() {
+        val shown = evaluate(listOf(onUnlock), phoneUnlocked = true).updatedState
+        val whileShowing = evaluate(listOf(onUnlock), shown, showing = "unlock").updatedState
+        assertEquals(emptyList<String>(), whileShowing.pendingRoutineIds)
+        assertEquals(setOf("unlock"), whileShowing.pendingUnlockRoutineIds)
+
+        val dismissed = RoutineEvaluator.markDismissed(whileShowing, "unlock", now)
+        assertEquals(mapOf("unlock" to now), dismissed.lastDismissedAtMillis)
+        assertEquals(emptySet<String>(), dismissed.pendingUnlockRoutineIds)
+
+        val later = evaluate(listOf(onUnlock), dismissed, at = now + 2 * minute)
+        assertNull(later.routineToShow)
+        assertNull(later.nextWakeAtMillis)
+    }
+
+    @Test
+    fun detachedUnlockRoutineStaysLatched() {
+        val shown = evaluate(listOf(onUnlock), phoneUnlocked = true).updatedState
+        val whileShowing = evaluate(listOf(onUnlock), shown, showing = "unlock").updatedState
+
+        // The system removed the overlay: queued again, but not shown right away.
+        val detached = evaluate(listOf(onUnlock), whileShowing, canShow = false)
+        assertNull(detached.routineToShow)
+        assertEquals(listOf("unlock"), detached.updatedState.pendingRoutineIds)
+        assertEquals(setOf("unlock"), detached.updatedState.pendingUnlockRoutineIds)
+
+        val next = evaluate(listOf(onUnlock), detached.updatedState)
+        assertEquals(onUnlock, next.routineToShow)
+        assertTrue(next.showUnlockMessage)
+    }
+
+    @Test
+    fun staleUnlockLatchesAreDropped() {
+        val latched = state.copy(pendingRoutineIds = listOf("unlock"), pendingUnlockRoutineIds = setOf("unlock"))
+        val withoutUnlock = onUnlock.copy(triggers = listOf(met))
+
+        for (showing in listOf(null, "unlock")) {
+            for (routines in listOf(emptyList(), listOf(onUnlock.copy(enabled = false)), listOf(withoutUnlock))) {
+                val result = evaluate(routines, latched, showing)
+                assertEquals("$routines", emptySet<String>(), result.updatedState.pendingUnlockRoutineIds)
+                assertFalse("$routines", result.showUnlockMessage)
+            }
+        }
+    }
+
+    @Test
+    fun latchedRoutineThatIsNoLongerDueIsDroppedWithoutAWake() {
+        // Shown and detached, then edited to a lower frequency.
+        val latched = dismissed(onUnlock, now - 2 * minute).copy(pendingUnlockRoutineIds = setOf("unlock"))
+
+        val result = evaluate(listOf(onUnlock.copy(frequencyPerHour = 1)), latched)
+
+        assertEquals(emptySet<String>(), result.updatedState.pendingUnlockRoutineIds)
+        assertNull(result.nextWakeAtMillis)
+    }
+
+    @Test
+    fun queuedAllRoutineIsDroppedOnceItsOtherTriggerEnds() {
+        val routine = onUnlock.copy(triggers = listOf(unlock, window("22:00", "23:00")), comboMode = ComboMode.ALL)
+        val latched = evaluate(listOf(routine), canShow = false, phoneUnlocked = true).updatedState
+        assertEquals(setOf("unlock"), latched.pendingUnlockRoutineIds)
+
+        val afterWindow = evaluate(listOf(routine), latched, at = now + 60 * minute)
+
+        assertNull(afterWindow.routineToShow)
+        assertEquals(emptyList<String>(), afterWindow.updatedState.pendingRoutineIds)
+        assertEquals(emptySet<String>(), afterWindow.updatedState.pendingUnlockRoutineIds)
+    }
+
+    @Test
+    fun comboModeCombinesUnlockWithOtherTriggers() {
+        val satisfied = listOf(met, window("22:00", "23:00"), place("g"))
+        val unsatisfied = listOf(unmet, window("23:00", "23:30"), place("other"))
+        fun isActive(mode: ComboMode, other: Trigger, phoneUnlocked: Boolean) = RoutineEvaluator.isRoutineActive(
+            onUnlock.copy(triggers = listOf(unlock, other), comboMode = mode),
+            insideGeofence("g"),
+            now,
+            zone,
+            phoneUnlocked,
+        )
+
+        for (other in satisfied) {
+            assertTrue("$other", isActive(ComboMode.ALL, other, phoneUnlocked = true))
+            assertFalse("$other", isActive(ComboMode.ALL, other, phoneUnlocked = false))
+            assertTrue("$other", isActive(ComboMode.ANY, other, phoneUnlocked = false))
+        }
+        for (other in unsatisfied) {
+            assertFalse("$other", isActive(ComboMode.ALL, other, phoneUnlocked = true))
+            assertTrue("$other", isActive(ComboMode.ANY, other, phoneUnlocked = true))
+            assertFalse("$other", isActive(ComboMode.ANY, other, phoneUnlocked = false))
+        }
+    }
+
+    @Test
+    fun unlockMessageShowsWheneverAnUnlockIsInvolved() {
+        val either = onUnlock.copy(triggers = listOf(unlock, window("22:00", "23:00")), comboMode = ComboMode.ANY)
+
+        val byWindow = evaluate(listOf(either))
+        assertEquals(either, byWindow.routineToShow)
+        assertFalse(byWindow.showUnlockMessage)
+        assertEquals(emptySet<String>(), byWindow.updatedState.pendingUnlockRoutineIds)
+
+        val byBoth = evaluate(listOf(either), phoneUnlocked = true)
+        assertEquals(either, byBoth.routineToShow)
+        assertTrue(byBoth.showUnlockMessage)
+
+        // Queued by its window while the screen was off, then the phone is unlocked.
+        val queued = evaluate(listOf(either), canShow = false).updatedState
+        assertTrue(evaluate(listOf(either), queued, phoneUnlocked = true).showUnlockMessage)
+
+        // An unlock doesn't matter to routines without that trigger.
+        val unrelated = evaluate(listOf(first), phoneUnlocked = true)
+        assertEquals(first, unrelated.routineToShow)
+        assertFalse(unrelated.showUnlockMessage)
     }
 
     @Test
@@ -273,5 +451,7 @@ class RoutineEvaluatorTest {
         state: RuntimeState = this.state,
         showing: String? = null,
         canShow: Boolean = true,
-    ) = RoutineEvaluator.evaluate(routines, state, now, showing, canShow, zone)
+        phoneUnlocked: Boolean = false,
+        at: Long = now,
+    ) = RoutineEvaluator.evaluate(routines, state, at, showing, canShow, zone, phoneUnlocked)
 }

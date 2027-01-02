@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Makes the Routine List the default start screen with live enable toggles and navigation to Permissions & reliability, and provides a Routine Editor with `-`/`+` cooldown controls, optional sound/vibration toggles, a working `AppUsage` trigger picker, and persisted stub editors for `TimeWindow`, multi-address `LocationGeofence`, and `PhoneUnlock`.
+Makes the Routine List the default start screen with live enable toggles and navigation to Permissions & reliability, and provides a Routine Editor with `-`/`+` cooldown controls, optional sound/vibration toggles, and working trigger editors for `AppUsage`, `TimeWindow`, multi-address `LocationGeofence`, and rotating-message `PhoneUnlock`.
 
 ## Requirements
 
@@ -48,26 +48,18 @@ The system SHALL let users add, edit, and remove `Trigger.AppUsage` triggers by 
 - **THEN** saving the trigger is blocked with a validation message
 
 ### Requirement: Working TimeWindow trigger editor
-The system SHALL let users add, edit, persist, and remove live `Trigger.TimeWindow` triggers with 24-hour `HH:mm` pickers (`+30 min` auto-shift when `start == end`, save guards on equal times or empty days), displaying no stub badge in the Add trigger menu, trigger card, or trigger editor screen, and evaluating them live in `GuardService`.
+The system SHALL let users add, edit, persist, and remove live `Trigger.TimeWindow` triggers with 24-hour `HH:mm` pickers (`+30 min` auto-shift when `start == end`, save guards on equal times or empty days), evaluating them live in `GuardService`.
 
 #### Scenario: TimeWindow 24-hour +30 min auto-shift
 - **WHEN** the user sets both start and end times to `09:00` (or `23:45`)
 - **THEN** end automatically shifts to `09:30` (or `00:15`) with a brief notice, displayed in `HH:mm` format, and equal times cannot be saved
 
-#### Scenario: TimeWindow has no stub badge
-- **WHEN** the user opens the Add trigger menu, views a saved `TimeWindow` card in the Routine Editor, or edits a `TimeWindow` trigger
-- **THEN** no "Coming in Slice 4" stub badge is shown
-
 ### Requirement: Working LocationGeofence trigger editor
-The system SHALL let users add, edit, persist, and remove live `Trigger.LocationGeofence` triggers with no Slice 5 stub badge, unbounded multi-line paste, non-blocking save, per-row resolution status (**Ready** with coordinates and tap-to-open canonical Maps link, **Looking up…**, or **Couldn't find / Needs internet / Unsupported link**), live progress counter, **Retry failed** action, and an indoor-accuracy hint when `radiusMeters < 100`.
+The system SHALL let users add, edit, persist, and remove live `Trigger.LocationGeofence` triggers with unbounded multi-line paste, non-blocking save, per-row resolution status (**Ready** with coordinates and tap-to-open canonical Maps link, **Looking up…**, or **Couldn't find / Needs internet / Unsupported link**), live progress counter, **Retry failed** action, and an indoor-accuracy hint when `radiusMeters < 100`.
 
 #### Scenario: Bulk adding hundreds of addresses without blocking save
 - **WHEN** the user pastes 250 newline-separated entries into the `LocationGeofence` editor and saves immediately
 - **THEN** all non-blank unique/trimmed entries persist in `RoutineStore` without an arbitrary cap, render in a scrollable/lazy list with live lookup counts, and keep resolving in the background after save
-
-#### Scenario: LocationGeofence has no stub badge
-- **WHEN** the user opens the Add trigger menu, views a saved `LocationGeofence` card, or edits a `LocationGeofence` trigger
-- **THEN** no "Coming in Slice 5" stub badge is shown
 
 #### Scenario: Failed entries remain visible with retry and remove
 - **WHEN** an entry cannot be found or the device is offline during lookup
@@ -77,12 +69,35 @@ The system SHALL let users add, edit, persist, and remove live `Trigger.Location
 - **WHEN** the user enters a radius under `100` meters (within `1..100_000`)
 - **THEN** a hint notes that radii under 100 m may be unreliable indoors, and saving remains allowed
 
-### Requirement: Editable stub editor for PhoneUnlock
-The system SHALL let users add, edit, persist, and remove clearly labeled `PhoneUnlock` stub triggers (rotating message pool) that remain inactive until Slice 7.
+### Requirement: Working PhoneUnlock trigger editor
+The system SHALL let users add, edit, persist, and remove live `Trigger.PhoneUnlock` triggers (non-empty message pool, required non-blank message titles, optional descriptions, `ROUND_ROBIN` / `SHUFFLED` order), with at most one `Trigger.PhoneUnlock` per Routine.
 
-#### Scenario: PhoneUnlock rotating messages stub
+#### Scenario: PhoneUnlock rotating messages persist
 - **WHEN** the user adds three `(title, description)` messages, selects `SHUFFLED` (or `ROUND_ROBIN`), and saves
-- **THEN** the `PhoneUnlock` trigger persists with all messages and the chosen `MessageOrder` marked as coming in Slice 7
+- **THEN** the `PhoneUnlock` trigger persists with all messages and the chosen `MessageOrder`
+
+#### Scenario: At most one PhoneUnlock trigger per routine
+- **WHEN** a Routine already contains a `Trigger.PhoneUnlock` trigger and the user opens **Add trigger**
+- **THEN** **Phone unlock** is omitted from the menu (and validation rejects duplicate `PhoneUnlock` triggers if somehow present)
+
+### Requirement: Standalone PhoneUnlock uniqueness across routines
+Across all saved Routines (enabled or disabled), the system SHALL allow at most one standalone `PhoneUnlock` Routine (no other trigger types); when one exists, every other Routine containing `PhoneUnlock` SHALL combine it with another trigger using `ComboMode.ALL`.
+
+#### Scenario: Second standalone PhoneUnlock routine rejected
+- **WHEN** any saved Routine (enabled or disabled) already uses `PhoneUnlock` as its sole trigger type, and the user tries to save another Routine with only `PhoneUnlock`
+- **THEN** saving is blocked with an inline error explaining that only one standalone `PhoneUnlock` routine is allowed
+
+#### Scenario: Secondary PhoneUnlock routine requires ComboMode.ALL
+- **WHEN** any saved Routine uses `PhoneUnlock` alone, and the user saves another Routine combining `PhoneUnlock` with `TimeWindow` (or `LocationGeofence` / `AppUsage`)
+- **THEN** saving succeeds with `ComboMode.ALL` and is blocked with an inline error under `ComboMode.ANY`
+
+#### Scenario: Symmetric rejection when an ANY PhoneUnlock routine already exists
+- **WHEN** a saved Routine already combines `PhoneUnlock` with another trigger using `ComboMode.ANY`, and the user tries to save a standalone `PhoneUnlock` Routine
+- **THEN** saving is blocked with an inline error instructing them to change that Routine to `ComboMode.ALL` or remove `PhoneUnlock` there first
+
+#### Scenario: Editing existing standalone PhoneUnlock routine succeeds
+- **WHEN** the user edits the existing standalone `PhoneUnlock` Routine (changing messages, order, title, or enabled state) and saves
+- **THEN** saving succeeds without triggering the uniqueness error
 
 ### Requirement: Three-tab bottom navigation shell
 The system SHALL provide a persistent horizontal bottom navigation bar with three top-level tabs — **Tasks**, **PIN Lock**, and **Permissions** — across top-level screens, and SHALL hide the bottom navigation bar inside the routine editor, trigger editors, and lock/corrupt screens.

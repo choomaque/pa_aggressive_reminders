@@ -25,6 +25,17 @@ The system SHALL define `@Serializable` models for `Routine` (`cooldownSeconds =
 - **WHEN** the app reads routines or runtime state before anything has been saved
 - **THEN** `RoutineStore` emits an empty routine list and `RuntimeStateStore` emits an empty runtime state without throwing
 
+### Requirement: PhoneUnlock runtime state fields
+The system SHALL define `@Serializable` `UnlockMessageCursor` (`nextIndex = 0`, `remainingBag = emptyList()`, `lastIndex = null`) and extend `RuntimeState` with default-backed `pendingUnlockRoutineIds` (`emptySet()`) and `unlockMessageCursors` (`emptyMap()`).
+
+#### Scenario: Round-trip serialization of RuntimeState with PhoneUnlock fields
+- **WHEN** a `RuntimeState` containing `pendingUnlockRoutineIds` and `unlockMessageCursors` (`UnlockMessageCursor` with `nextIndex`, `remainingBag`, and `lastIndex`) is serialized to JSON and deserialized back
+- **THEN** every field is preserved identically
+
+#### Scenario: Default values for missing PhoneUnlock RuntimeState fields
+- **WHEN** stored `RuntimeState` JSON omits `pendingUnlockRoutineIds` or `unlockMessageCursors`
+- **THEN** deserialization succeeds with `pendingUnlockRoutineIds = emptySet()` and `unlockMessageCursors = emptyMap()`
+
 ### Requirement: Separate DataStore persistence for definitions and runtime state
 The system SHALL store routine definitions (`routines`), mutable runtime evaluation state (`runtime_state`), PIN credentials/backoff (`pin_prefs`), and interrupted editor drafts (`draft_routine`) in four separate Preferences DataStore files so background writes never clobber edits, drafts never activate reminders, and PIN corruption never resets silently.
 
