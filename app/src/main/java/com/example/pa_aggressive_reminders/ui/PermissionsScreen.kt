@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,7 +23,6 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -48,12 +46,9 @@ import com.example.pa_aggressive_reminders.system.openPermissionSettings
 import com.example.pa_aggressive_reminders.ui.theme.ReminderTheme
 import kotlinx.coroutines.launch
 
-/**
- * [onTestOverlay] returns false when the overlay permission is missing. The back button is hidden without
- * [onNavigateBack].
- */
+/** [onTestOverlay] returns false when the overlay permission is missing. */
 @Composable
-fun PermissionsScreen(onTestOverlay: () -> Boolean, onNavigateBack: (() -> Unit)? = null) {
+fun PermissionsScreen(onTestOverlay: () -> Boolean, modifier: Modifier = Modifier) {
     val activity = checkNotNull(LocalActivity.current)
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -88,7 +83,7 @@ fun PermissionsScreen(onTestOverlay: () -> Boolean, onNavigateBack: (() -> Unit)
                 }
             }
         },
-        onNavigateBack = onNavigateBack,
+        modifier = modifier,
     )
 }
 
@@ -122,28 +117,11 @@ private fun PermissionsContent(
     snackbarHostState: SnackbarHostState,
     onPermissionClick: (AppPermission) -> Unit,
     onTestOverlay: () -> Unit,
-    onNavigateBack: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.permissions_title)) },
-                navigationIcon = { if (onNavigateBack != null) BackButton(onNavigateBack) },
-            )
-        },
-        bottomBar = {
-            Surface(tonalElevation = 3.dp) {
-                Button(
-                    onClick = onTestOverlay,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    Text(stringResource(R.string.test_overlay))
-                }
-            }
-        },
+        modifier = modifier,
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.permissions_title)) }) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         LazyColumn(
@@ -154,6 +132,9 @@ private fun PermissionsContent(
             item { SamsungChecklist() }
             items(AppPermission.entries, key = { it.name }) { permission ->
                 PermissionCard(permission, status, onClick = { onPermissionClick(permission) })
+            }
+            item {
+                Button(onTestOverlay, Modifier.fillMaxWidth()) { Text(stringResource(R.string.test_overlay)) }
             }
         }
     }
@@ -244,7 +225,6 @@ private fun PermissionsContentPreview() {
             snackbarHostState = remember { SnackbarHostState() },
             onPermissionClick = {},
             onTestOverlay = {},
-            onNavigateBack = {},
         )
     }
 }

@@ -33,6 +33,7 @@ import androidx.compose.material3.TimePickerDialog
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -122,26 +123,51 @@ internal fun triggerSummary(trigger: Trigger): String = when (trigger) {
         pluralStringResource(R.plurals.trigger_phone_unlock_summary, trigger.messages.size, trigger.messages.size)
 }
 
-/** Full-screen editor for any trigger type. [onSave] only receives valid triggers. */
+/**
+ * Full-screen editor for any trigger type. [onSave] only receives valid triggers. [onRegisterSnapshot] receives a
+ * function that returns the current edits, valid or not, or null if there are none. It receives null on closing.
+ */
 @Composable
-internal fun TriggerEditor(trigger: Trigger, onSave: (Trigger) -> Unit, onNavigateBack: () -> Unit) {
+internal fun TriggerEditor(
+    trigger: Trigger,
+    onSave: (Trigger) -> Unit,
+    onNavigateBack: () -> Unit,
+    onRegisterSnapshot: ((() -> Trigger?)?) -> Unit = {},
+) {
     when (trigger) {
         is Trigger.AppUsage -> {
             val context = LocalContext.current.applicationContext
             val apps by produceState<List<LaunchableApp>?>(null, context) {
                 value = withContext(Dispatchers.IO) { loadLaunchableApps(context) }
             }
-            AppUsageEditor(trigger, apps, onSave, onNavigateBack)
+            AppUsageEditor(trigger, apps, onSave, onNavigateBack, onRegisterSnapshot)
         }
 
-        is Trigger.TimeWindow -> TimeWindowEditor(trigger, onSave, onNavigateBack)
+        is Trigger.TimeWindow -> TimeWindowEditor(trigger, onSave, onNavigateBack, onRegisterSnapshot)
         is Trigger.LocationGeofence -> {
             val resolver = (LocalContext.current.applicationContext as ReminderApp).container.locationResolver
             val lookups by resolver.results.collectAsStateWithLifecycle()
-            LocationEditor(trigger, lookups, resolver::resolve, resolver::retry, onSave, onNavigateBack)
+            LocationEditor(
+                trigger,
+                lookups,
+                resolver::resolve,
+                resolver::retry,
+                onSave,
+                onNavigateBack,
+                onRegisterSnapshot,
+            )
         }
 
-        is Trigger.PhoneUnlock -> PhoneUnlockEditor(trigger, onSave, onNavigateBack)
+        is Trigger.PhoneUnlock -> PhoneUnlockEditor(trigger, onSave, onNavigateBack, onRegisterSnapshot)
+    }
+}
+
+/** [current] may only read state objects that stay the same for as long as the editor is open. */
+@Composable
+private fun SnapshotEffect(trigger: Trigger, onRegister: ((() -> Trigger?)?) -> Unit, current: () -> Trigger) {
+    DisposableEffect(Unit) {
+        onRegister { current().takeIf { it != trigger } }
+        onDispose { onRegister(null) }
     }
 }
 
@@ -204,11 +230,16 @@ private fun AppUsageEditor(
     apps: List<LaunchableApp>?,
     onSave: (Trigger) -> Unit,
     onNavigateBack: () -> Unit,
+    onRegisterSnapshot: ((() -> Trigger?)?) -> Unit = {},
 ) {
     var selected by retain { mutableStateOf(trigger.packageNames) }
     var threshold by retain { mutableStateOf(trigger.thresholdMinutes.toString()) }
     var query by retain { mutableStateOf("") }
     var saveAttempted by retain { mutableStateOf(false) }
+    SnapshotEffect(trigger, onRegisterSnapshot) {
+        val minutes = parseNumberInput(threshold, ThresholdRange) ?: trigger.thresholdMinutes
+        trigger.copy(packageNames = selected, thresholdMinutes = minutes)
+    }
 
     // Selected apps that were uninstalled still need a row, or they couldn't be deselected.
     val installed = apps.orEmpty().mapTo(mutableSetOf()) { it.packageName }
@@ -296,13 +327,19 @@ private fun AppRow(app: LaunchableApp, checked: Boolean, onCheckedChange: (Boole
 private enum class WindowEdge { START, END }
 
 @Composable
-private fun TimeWindowEditor(trigger: Trigger.TimeWindow, onSave: (Trigger) -> Unit, onNavigateBack: () -> Unit) {
+private fun TimeWindowEditor(
+    trigger: Trigger.TimeWindow,
+    onSave: (Trigger) -> Unit,
+    onNavigateBack: () -> Unit,
+    onRegisterSnapshot: ((() -> Trigger?)?) -> Unit = {},
+) {
     var days by retain { mutableStateOf(trigger.days) }
     var start by retain { mutableStateOf(trigger.start) }
     var end by retain { mutableStateOf(trigger.end) }
     var endWasShifted by retain { mutableStateOf(false) }
     var pickedEdge by retain { mutableStateOf<WindowEdge?>(null) }
     var saveAttempted by retain { mutableStateOf(false) }
+    SnapshotEffect(trigger, onRegisterSnapshot) { trigger.copy(days = days, start = start, end = end) }
 
     fun setTimes(newStart: LocalTime, newEnd: LocalTime) {
         start = newStart
@@ -413,11 +450,17 @@ private fun LocationEditor(
     onRetry: (List<LocationEntry>) -> Unit,
     onSave: (Trigger) -> Unit,
     onNavigateBack: () -> Unit,
+    onRegisterSnapshot: ((() -> Trigger?)?) -> Unit = {},
 ) {
     var locations by retain { mutableStateOf(trigger.locations) }
     var radius by retain { mutableStateOf(trigger.radiusMeters.toInt().toString()) }
     var input by retain { mutableStateOf("") }
     var saveAttempted by retain { mutableStateOf(false) }
+    SnapshotEffect(trigger, onRegisterSnapshot) {
+        val meters = parseNumberInput(radius, RadiusRange)?.toFloat() ?: trigger.radiusMeters
+        // Include text the user pasted without tapping Add.
+        trigger.copy(locations = addLocationLines(locations, input), radiusMeters = meters)
+    }
 
     val current = remember(locations, lookups) { locations.map { it.withLookup(lookups) } }
     val failed = current.filter { !it.isResolved && it.lookupIssue != null }
@@ -577,10 +620,16 @@ private fun locationStatus(location: LocationEntry): String = when {
 }
 
 @Composable
-private fun PhoneUnlockEditor(trigger: Trigger.PhoneUnlock, onSave: (Trigger) -> Unit, onNavigateBack: () -> Unit) {
+private fun PhoneUnlockEditor(
+    trigger: Trigger.PhoneUnlock,
+    onSave: (Trigger) -> Unit,
+    onNavigateBack: () -> Unit,
+    onRegisterSnapshot: ((() -> Trigger?)?) -> Unit = {},
+) {
     var messages by retain { mutableStateOf(trigger.messages) }
     var order by retain { mutableStateOf(trigger.order) }
     var saveAttempted by retain { mutableStateOf(false) }
+    SnapshotEffect(trigger, onRegisterSnapshot) { trigger.copy(messages = messages, order = order) }
 
     fun replaceMessage(index: Int, message: NagMessage) {
         messages = messages.toMutableList().also { it[index] = message }

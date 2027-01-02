@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.example.pa_aggressive_reminders.R
 import com.example.pa_aggressive_reminders.data.Routine
+import com.example.pa_aggressive_reminders.data.RoutineDraft
 import com.example.pa_aggressive_reminders.data.Trigger
 import com.example.pa_aggressive_reminders.system.AppPermission
 import com.example.pa_aggressive_reminders.system.PermissionStatus
@@ -56,14 +59,18 @@ internal fun requiredPermissions(routines: List<Routine>): List<AppPermission> {
     return if (usesLocation) RequiredPermissions + LocationPermissions else RequiredPermissions
 }
 
-/** [routines] is null while loading. */
+/** [routines] is null while loading. [draft] is null unless an interrupted edit is waiting to be resumed. */
 @Composable
 fun RoutineListScreen(
     routines: List<Routine>?,
+    draft: RoutineDraft?,
     onEnabledChange: (routineId: String, enabled: Boolean) -> Unit,
     onAdd: () -> Unit,
     onEdit: (routineId: String) -> Unit,
+    onResumeDraft: (RoutineDraft) -> Unit,
+    onDiscardDraft: (RoutineDraft) -> Unit,
     onOpenPermissions: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     var status by remember { mutableStateOf(PermissionStatus.read(context)) }
@@ -74,11 +81,15 @@ fun RoutineListScreen(
 
     RoutineListContent(
         routines = routines,
+        draft = draft,
         missingPermissions = requiredPermissions(routines.orEmpty()).filterNot(status::isGranted),
         onEnabledChange = onEnabledChange,
         onAdd = onAdd,
         onEdit = onEdit,
+        onResumeDraft = onResumeDraft,
+        onDiscardDraft = onDiscardDraft,
         onOpenPermissions = onOpenPermissions,
+        modifier = modifier,
     )
 }
 
@@ -86,22 +97,20 @@ fun RoutineListScreen(
 @Composable
 private fun RoutineListContent(
     routines: List<Routine>?,
+    draft: RoutineDraft?,
     missingPermissions: List<AppPermission>,
     onEnabledChange: (routineId: String, enabled: Boolean) -> Unit,
     onAdd: () -> Unit,
     onEdit: (routineId: String) -> Unit,
+    onResumeDraft: (RoutineDraft) -> Unit,
+    onDiscardDraft: (RoutineDraft) -> Unit,
     onOpenPermissions: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val addLabel = stringResource(R.string.routines_add)
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.routines_title)) },
-                actions = {
-                    TextButton(onOpenPermissions) { Text(stringResource(R.string.routines_open_permissions)) }
-                },
-            )
-        },
+        modifier = modifier,
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.routines_title)) }) },
         floatingActionButton = {
             FloatingActionButton(onAdd) {
                 Text(
@@ -118,10 +127,19 @@ private fun RoutineListContent(
             contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (draft != null) {
+                item {
+                    DraftRoutineCard(
+                        draft = draft,
+                        onClick = { onResumeDraft(draft) },
+                        onDiscard = { onDiscardDraft(draft) },
+                    )
+                }
+            }
             if (missingPermissions.isNotEmpty()) {
                 item { MissingPermissionsBanner(missingPermissions, onOpenPermissions) }
             }
-            if (routines?.isEmpty() == true) {
+            if (draft == null && routines?.isEmpty() == true) {
                 item { EmptyState() }
             }
             items(routines.orEmpty(), key = { it.id }) { routine ->
@@ -152,6 +170,34 @@ private fun MissingPermissionsBanner(missing: List<AppPermission>, onClick: () -
                 stringResource(R.string.routines_missing_permissions_text, names),
                 style = MaterialTheme.typography.bodyMedium,
             )
+        }
+    }
+}
+
+@Composable
+private fun DraftRoutineCard(draft: RoutineDraft, onClick: () -> Unit, onDiscard: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.draft_label), style = MaterialTheme.typography.labelLarge)
+                Text(
+                    draft.routine.title.ifBlank { stringResource(R.string.draft_untitled) },
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(stringResource(R.string.draft_unsaved), style = MaterialTheme.typography.bodyMedium)
+            }
+            TextButton(
+                onClick = onDiscard,
+                colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+            ) {
+                Text(stringResource(R.string.draft_discard))
+            }
         }
     }
 }
@@ -218,10 +264,31 @@ private fun EmptyRoutineListPreview() {
     ReminderTheme {
         RoutineListContent(
             routines = emptyList(),
+            draft = null,
             missingPermissions = listOf(AppPermission.OVERLAY, AppPermission.USAGE_ACCESS),
             onEnabledChange = { _, _ -> },
             onAdd = {},
             onEdit = {},
+            onResumeDraft = {},
+            onDiscardDraft = {},
+            onOpenPermissions = {},
+        )
+    }
+}
+
+@Preview
+@Composable
+private fun DraftOnlyPreview() {
+    ReminderTheme {
+        RoutineListContent(
+            routines = emptyList(),
+            draft = RoutineDraft(Routine(title = ""), frequencyText = "1", cooldownText = "5", isNew = true),
+            missingPermissions = emptyList(),
+            onEnabledChange = { _, _ -> },
+            onAdd = {},
+            onEdit = {},
+            onResumeDraft = {},
+            onDiscardDraft = {},
             onOpenPermissions = {},
         )
     }
@@ -240,10 +307,18 @@ private fun RoutineListPreview() {
                 ),
                 Routine(title = "No triggers yet", enabled = false),
             ),
+            draft = RoutineDraft(
+                Routine(title = "Take a longer break"),
+                frequencyText = "4",
+                cooldownText = "5",
+                isNew = false,
+            ),
             missingPermissions = emptyList(),
             onEnabledChange = { _, _ -> },
             onAdd = {},
             onEdit = {},
+            onResumeDraft = {},
+            onDiscardDraft = {},
             onOpenPermissions = {},
         )
     }

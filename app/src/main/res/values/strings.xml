@@ -1,6 +1,10 @@
 <resources>
     <string name="app_name">Aggressive Reminders</string>
 
+    <string name="tab_tasks">Tasks</string>
+    <string name="tab_pin_lock">PIN Lock</string>
+    <string name="tab_permissions">Permissions</string>
+
     <string name="permissions_title">Permissions &amp; reliability</string>
     <string name="permission_granted">Granted</string>
     <string name="permission_missing">Missing</string>
@@ -48,7 +52,6 @@
     <string name="number_out_of_range">Enter a number from %1$d to %2$d</string>
 
     <string name="routines_title">Routines</string>
-    <string name="routines_open_permissions">Permissions</string>
     <string name="routines_add">Add routine</string>
     <string name="routines_empty_title">No routines yet</string>
     <string name="routines_empty_text">Tap + to create your first reminder.</string>
@@ -59,6 +62,11 @@
         <item quantity="one">Up to %1$d time per hour</item>
         <item quantity="other">Up to %1$d times per hour</item>
     </plurals>
+
+    <string name="draft_label">Draft</string>
+    <string name="draft_untitled">Untitled draft</string>
+    <string name="draft_unsaved">Unsaved changes</string>
+    <string name="draft_discard">Discard</string>
 
     <string name="editor_title_new">New routine</string>
     <string name="editor_title_edit">Edit routine</string>
@@ -150,4 +158,27 @@
     <string name="phone_unlock_add_message">Add message</string>
     <string name="phone_unlock_title_required">Every message needs a title</string>
     <string name="phone_unlock_none">Add at least one message</string>
+
+    <string name="pin_enter">Enter your PIN</string>
+    <string name="pin_enter_current">Enter your current PIN</string>
+    <string name="pin_choose">Choose a PIN with %1$d to %2$d digits</string>
+    <string name="pin_confirm">Enter the new PIN again</string>
+    <string name="pin_wrong">Wrong PIN</string>
+    <string name="pin_mismatch">The PINs don\'t match. Try again.</string>
+    <string name="pin_locked_out">Too many wrong attempts. Try again in %1$s.</string>
+    <plurals name="pin_digits_entered">
+        <item quantity="one">%1$d digit entered</item>
+        <item quantity="other">%1$d digits entered</item>
+    </plurals>
+    <string name="pin_key_clear">Clear</string>
+    <string name="pin_key_delete">Delete digit</string>
+    <string name="pin_submit">Submit</string>
+    <string name="pin_on_title">PIN lock is on</string>
+    <string name="pin_on_text">The app locks when the screen turns off, or after 2 minutes in the background. Reminders keep showing while it\'s locked.</string>
+    <string name="pin_forgot_warning">A forgotten PIN can\'t be recovered. The only way back in is to clear the app\'s storage in Android Settings, which deletes all routines.</string>
+    <string name="pin_change">Change PIN</string>
+    <string name="pin_disable">Disable PIN</string>
+    <string name="pin_corrupt_title">Can\'t read your PIN</string>
+    <string name="pin_corrupt_text">The app stays locked because its saved PIN is damaged.</string>
+    <string name="pin_corrupt_recovery">Close the app and open it again. If this message comes back, go to Settings → Apps → Aggressive Reminders → Storage → Clear data. This also deletes all routines.</string>
 </resources>

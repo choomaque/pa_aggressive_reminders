@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,7 @@ import com.example.pa_aggressive_reminders.R
 import com.example.pa_aggressive_reminders.data.ComboMode
 import com.example.pa_aggressive_reminders.data.NagMessage
 import com.example.pa_aggressive_reminders.data.Routine
+import com.example.pa_aggressive_reminders.data.RoutineDraft
 import com.example.pa_aggressive_reminders.data.Trigger
 import com.example.pa_aggressive_reminders.overlay.OverlayCooldown
 import com.example.pa_aggressive_reminders.ui.theme.ReminderTheme
@@ -52,22 +54,43 @@ import kotlinx.coroutines.launch
 private val FrequencyRange = 1..60
 private val CooldownRange = OverlayCooldown.MIN_SECONDS..OverlayCooldown.MAX_SECONDS
 
-/** Creates a routine when [routine] is null. Later changes to [routine] don't replace what the user has typed. */
+/**
+ * Creates a routine when [routine] is null. Starts from [initialDraft] if there is one. Later changes to either don't
+ * replace what the user has typed. [onRegisterDraftProvider] receives a function that returns the unsaved edits, or null
+ * if there are none. It receives null on closing.
+ */
 @Composable
 fun RoutineEditorScreen(
     routine: Routine?,
     onSave: (Routine) -> Unit,
     onDelete: (routineId: String) -> Unit,
-    onNavigateBack: () -> Unit,
+    onNavigateBack: (routineId: String) -> Unit,
+    initialDraft: RoutineDraft? = null,
+    onRegisterDraftProvider: ((() -> RoutineDraft?)?) -> Unit = {},
 ) {
     // Retained rather than saved: hundreds of locations could exceed the saved-state size limit.
-    var draft by retain { mutableStateOf(routine ?: Routine(title = "")) }
-    var frequency by retain { mutableStateOf(draft.frequencyPerHour.toString()) }
-    var cooldown by retain { mutableStateOf(draft.cooldownSeconds.toString()) }
+    val baseline = retain { unedited(routine, initialDraft) }
+    var draft by retain { mutableStateOf(initialDraft?.routine ?: baseline.routine) }
+    var frequency by retain { mutableStateOf(initialDraft?.frequencyText ?: baseline.frequencyText) }
+    var cooldown by retain { mutableStateOf(initialDraft?.cooldownText ?: baseline.cooldownText) }
     var saveAttempted by retain { mutableStateOf(false) }
     var editedTrigger by retain { mutableStateOf<Trigger?>(null) }
+    var triggerSnapshot by remember { mutableStateOf<(() -> Trigger?)?>(null) }
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
+
+    DisposableEffect(Unit) {
+        onRegisterDraftProvider {
+            val current = RoutineDraft(
+                routine = triggerSnapshot?.invoke()?.let { draft.withTrigger(it) } ?: draft,
+                frequencyText = frequency,
+                cooldownText = cooldown,
+                isNew = baseline.isNew,
+            )
+            current.takeIf { it != baseline }
+        }
+        onDispose { onRegisterDraftProvider(null) }
+    }
 
     val trigger = editedTrigger
     if (trigger != null) {
@@ -79,10 +102,12 @@ fun RoutineEditorScreen(
                 editedTrigger = null
             },
             onNavigateBack = { editedTrigger = null },
+            onRegisterSnapshot = { triggerSnapshot = it },
         )
     } else {
+        BackHandler { onNavigateBack(draft.id) }
         RoutineForm(
-            isNew = routine == null,
+            isNew = baseline.isNew,
             draft = draft,
             onDraftChange = { draft = it },
             frequency = frequency,
@@ -110,9 +135,20 @@ fun RoutineEditorScreen(
                 }
             },
             onDelete = { onDelete(draft.id) },
-            onNavigateBack = onNavigateBack,
+            onNavigateBack = { onNavigateBack(draft.id) },
         )
     }
+}
+
+/** What the editor would hold without any edits. [draft] only matters for the id of a routine that was never saved. */
+private fun unedited(routine: Routine?, draft: RoutineDraft?): RoutineDraft {
+    val original = routine ?: Routine(title = "").let { if (draft == null) it else it.copy(id = draft.routine.id) }
+    return RoutineDraft(
+        routine = original,
+        frequencyText = original.frequencyPerHour.toString(),
+        cooldownText = original.cooldownSeconds.toString(),
+        isNew = routine == null,
+    )
 }
 
 /** Replaces the trigger with the same id, or adds it. */

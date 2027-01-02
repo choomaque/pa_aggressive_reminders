@@ -7,7 +7,7 @@ Enables a manual smoke test of a full-screen `TYPE_APPLICATION_OVERLAY` XML view
 ## Requirements
 
 ### Requirement: Manual overlay trigger gated on overlay permission
-The system SHALL provide a "Test Overlay" action on the separate **Permissions & reliability** screen (reachable from the **Routine List** start screen) that opens a full-screen `TYPE_APPLICATION_OVERLAY` window when `SYSTEM_ALERT_WINDOW` is granted, and refuses safely with a visible message when permission is missing. The **Permissions & reliability** screen SHALL keep only the "Test Overlay" action (no cooldown slider), launching the overlay with the default `5` second cooldown.
+The system SHALL provide a "Test Overlay" action inside the scrollable content of **Permissions & reliability** (reached via the **Permissions** bottom tab, with no stacked bottom bar) that opens a full-screen `TYPE_APPLICATION_OVERLAY` window when `SYSTEM_ALERT_WINDOW` is granted using the default `5` second cooldown (no cooldown slider), and refuses safely with a visible message when permission is missing.
 
 #### Scenario: Overlay permission missing
 - **WHEN** the user taps "Test Overlay" while `Settings.canDrawOverlays(context)` is `false`
