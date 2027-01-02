@@ -137,7 +137,7 @@ class PinLockManager(
     private suspend fun checkPin(pin: String): PinResult {
         val record = (pinStore.state.first() as? PinLoadState.Set)?.record ?: return PinResult.IGNORED
         val isLockedOut = PinPolicy.remainingLockoutMillis(record.lockedUntilEpochMillis, nowEpochMs()) > 0L
-        if (isLockedOut || !PinPolicy.isValidPin(pin)) return PinResult.IGNORED
+        if (isLockedOut || !PinPolicy.hasValidLength(pin)) return PinResult.IGNORED
 
         val isCorrect = PinCrypto.verifyPin(pin, record)
         val failedAttempts = if (isCorrect) 0 else record.failedAttempts + 1

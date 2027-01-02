@@ -163,15 +163,21 @@ class ModelsTest {
                 "p2" to UnlockMessageCursor(remainingBag = listOf(2, 0), lastIndex = 1),
             ),
         )
-        val pin = PinRecord("c2FsdA==", "aGFzaA==", iterations = 600_000, failedAttempts = 5, lockedUntilEpochMillis = 42L)
+        val pin = PinRecord(
+            saltBase64 = "c2FsdA==",
+            hashBase64 = "aGFzaA==",
+            iterations = 600_000,
+            pinLength = 232,
+            failedAttempts = 5,
+            lockedUntilEpochMillis = 42L,
+        )
+        val pinJson = StoreJson.encodeToString(PinRecord.serializer(), pin)
 
         assertEquals(
             state,
             StoreJson.decodeFromString(RuntimeState.serializer(), StoreJson.encodeToString(RuntimeState.serializer(), state)),
         )
-        assertEquals(
-            pin,
-            StoreJson.decodeFromString(PinRecord.serializer(), StoreJson.encodeToString(PinRecord.serializer(), pin)),
-        )
+        assertEquals(pin, StoreJson.decodeFromString(PinRecord.serializer(), pinJson))
+        assertTrue(pinJson, "\"pinLength\":232" in pinJson)
     }
 }

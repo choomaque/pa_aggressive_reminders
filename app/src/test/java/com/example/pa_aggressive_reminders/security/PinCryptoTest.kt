@@ -10,12 +10,24 @@ import org.junit.Test
 
 class PinCryptoTest {
 
-    private val record = PinCrypto.hashPin("482913", FAST_ITERATIONS)
+    private val record = PinCrypto.hashPin(PIN, FAST_ITERATIONS)
 
     @Test
     fun acceptsOnlyTheHashedPin() {
-        assertTrue(PinCrypto.verifyPin("482913", record))
-        for (wrong in listOf("482914", "48291", "4829130", "")) assertFalse(wrong, PinCrypto.verifyPin(wrong, record))
+        assertTrue(PinCrypto.verifyPin(PIN, record))
+        val wrongPins = listOf(PIN.replace('×', 'x'), PIN.replace('∆', 'Δ'), PIN.dropLast(1), "${PIN}0", PIN.lowercase(), "")
+        for (wrong in wrongPins) assertFalse(wrong, PinCrypto.verifyPin(wrong, record))
+    }
+
+    @Test
+    fun longestPinRoundTrips() {
+        val pin = "Ab1×√€".repeat(PinPolicy.MAX_LENGTH).take(PinPolicy.MAX_LENGTH)
+        val longRecord = PinCrypto.hashPin(pin, FAST_ITERATIONS)
+
+        assertEquals(256, longRecord.pinLength)
+        assertTrue(PinCrypto.verifyPin(pin, longRecord))
+        assertFalse(PinCrypto.verifyPin(pin.dropLast(1), longRecord))
+        assertFalse(PinCrypto.verifyPin(pin.dropLast(1) + "?", longRecord))
     }
 
     @Test
@@ -23,21 +35,22 @@ class PinCryptoTest {
         assertEquals(16, Base64.getDecoder().decode(record.saltBase64).size)
         assertEquals(32, Base64.getDecoder().decode(record.hashBase64).size)
         assertEquals(FAST_ITERATIONS, record.iterations)
+        assertEquals(PIN.length, record.pinLength)
         assertEquals(0, record.failedAttempts)
         assertEquals(0L, record.lockedUntilEpochMillis)
     }
 
     @Test
     fun samePinGetsANewSaltEachTime() {
-        val other = PinCrypto.hashPin("482913", FAST_ITERATIONS)
+        val other = PinCrypto.hashPin(PIN, FAST_ITERATIONS)
         assertNotEquals(record.saltBase64, other.saltBase64)
         assertNotEquals(record.hashBase64, other.hashBase64)
     }
 
     @Test
     fun verifiesWithTheIterationsOfTheRecord() {
-        assertTrue(PinCrypto.verifyPin("1234", PinCrypto.hashPin("1234", FAST_ITERATIONS * 2)))
-        assertFalse(PinCrypto.verifyPin("482913", record.copy(iterations = FAST_ITERATIONS + 1)))
+        assertTrue(PinCrypto.verifyPin(PIN, PinCrypto.hashPin(PIN, FAST_ITERATIONS * 2)))
+        assertFalse(PinCrypto.verifyPin(PIN, record.copy(iterations = FAST_ITERATIONS + 1)))
     }
 
     @Test
@@ -50,6 +63,7 @@ class PinCryptoTest {
             saltBase64 = encoder.encodeToString("salt".toByteArray()),
             hashBase64 = encoder.encodeToString(hash),
             iterations = 1,
+            pinLength = "passwd".length,
         )
         assertTrue(PinCrypto.verifyPin("passwd", known))
     }
@@ -64,7 +78,7 @@ class PinCryptoTest {
             record.copy(iterations = 0),
             record.copy(iterations = -1),
         )
-        for (broken in unusable) assertFalse("$broken", PinCrypto.verifyPin("482913", broken))
+        for (broken in unusable) assertFalse("$broken", PinCrypto.verifyPin(PIN, broken))
     }
 
     @Test
@@ -74,5 +88,8 @@ class PinCryptoTest {
 
     private companion object {
         const val FAST_ITERATIONS = 10
+
+        /** Mixes in symbols that only Gboard's second symbol page has. */
+        const val PIN = "Ab1×÷√π€∆!@#"
     }
 }

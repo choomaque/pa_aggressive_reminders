@@ -119,6 +119,8 @@ data class PinRecord(
     val saltBase64: String,
     val hashBase64: String,
     val iterations: Int,
+    /** How many symbols the PIN has. Only shown while the app is unlocked. */
+    val pinLength: Int,
     val failedAttempts: Int = 0,
     val lockedUntilEpochMillis: Long = 0L,
 )

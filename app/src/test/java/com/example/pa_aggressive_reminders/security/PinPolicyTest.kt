@@ -8,14 +8,95 @@ import org.junit.Test
 class PinPolicyTest {
 
     @Test
-    fun pinNeedsFourToEightDigits() {
-        for (length in listOf(4, 6, 8)) assertTrue("length $length", PinPolicy.isValidPin("1".repeat(length)))
-        for (length in listOf(0, 3, 9)) assertFalse("length $length", PinPolicy.isValidPin("1".repeat(length)))
+    fun pinNeeds12To256Symbols() {
+        fun issues(length: Int) = PinPolicy.validatePin("Ab1!".padEnd(length, 'x'))
+
+        assertEquals(setOf(PinIssue.TOO_SHORT), issues(11))
+        assertEquals(emptySet<PinIssue>(), issues(12))
+        assertEquals(emptySet<PinIssue>(), issues(256))
+        assertEquals(setOf(PinIssue.TOO_LONG), issues(257))
     }
 
     @Test
-    fun pinRejectsAnythingButAsciiDigits() {
-        for (pin in listOf("12a4", "12 4", "-123", "١٢٣٤", "１２３４")) assertFalse(pin, PinPolicy.isValidPin(pin))
+    fun emptyPinMissesEverything() {
+        val expected = PinIssue.entries.toSet() - setOf(PinIssue.TOO_LONG, PinIssue.UNSUPPORTED_CHAR)
+        assertEquals(expected, PinPolicy.validatePin(""))
+    }
+
+    @Test
+    fun everyMissingCharacterClassIsReported() {
+        val issues = mapOf(
+            "abcdefgh123!" to PinIssue.MISSING_UPPERCASE,
+            "ABCDEFGH123!" to PinIssue.MISSING_LOWERCASE,
+            "ABCDefghijk!" to PinIssue.MISSING_DIGIT,
+            "ABCDefgh1234" to PinIssue.MISSING_SYMBOL,
+        )
+        for ((pin, issue) in issues) {
+            assertEquals(pin, setOf(issue), PinPolicy.validatePin(pin))
+            assertFalse(pin, PinPolicy.isValidPin(pin))
+        }
+    }
+
+    @Test
+    fun keyboardSymbolsCountAsTheSymbol() {
+        for (symbol in "!?#@_-()'«»…•+=$€£^`|~×÷±≠≈≤≥∞√∆°©®™✓") {
+            assertTrue("$symbol", PinPolicy.isPunctuationOrSymbol(symbol))
+            assertTrue("$symbol", PinPolicy.isValidPin("ABCDefgh123$symbol"))
+        }
+        // A letter, even though it sits on the symbol page.
+        assertFalse(PinPolicy.isPunctuationOrSymbol('π'))
+        assertTrue(PinPolicy.isValidPin("ABCDefgh12!π"))
+    }
+
+    @Test
+    fun invisibleCombiningAndSurrogateCharactersAreRejected() {
+        val unsupported = listOf(
+            " ", "\t", "\n", "\r", "\u00A0", "\u2003", "\u2028", "\u2029", // whitespace
+            "\u0000", "\u007F", // control
+            "\u200B", "\u200D", "\uFEFF", // format
+            "\u0301", "\u0903", "\u20DD", // combining
+            "\uE000", "\uFFFF", // private use and unassigned
+            "\uD83D\uDE00", "\uD83D", // emoji and half of one
+        )
+        for (text in unsupported) {
+            val name = text.map { "U+%04X".format(it.code) }.toString()
+            assertTrue(name, text.none(PinPolicy::isAllowedChar))
+            assertEquals(name, setOf(PinIssue.UNSUPPORTED_CHAR), PinPolicy.validatePin("ABCDefgh123!$text"))
+        }
+    }
+
+    @Test
+    fun whatGboardTypesInEnglishIsAllowed() {
+        val alternates = "éēœßẞÑΩμ¹⁰ⁿ½⅒¡‽·—‚„‹⟩§‡″¢₱₹∅←↓‰℅№★♠♪"
+        for (ch in ('!'..'~') + alternates.toList()) {
+            assertTrue("$ch", PinPolicy.isAllowedChar(ch))
+            assertTrue("$ch", PinPolicy.isValidPin("ABCDefgh123!$ch"))
+        }
+    }
+
+    @Test
+    fun whatGboardCannotTypeInEnglishIsRejected() {
+        // Includes lookalikes of what it can type: the minus sign, a Cyrillic A and a Greek Delta.
+        for (ch in "−АΔЖжα١１你łřÿ₴₿≡☺❤") {
+            assertFalse("$ch", PinPolicy.isAllowedChar(ch))
+            assertEquals("$ch", setOf(PinIssue.UNSUPPORTED_CHAR), PinPolicy.validatePin("ABCDefgh123!$ch"))
+        }
+    }
+
+    @Test
+    fun superscriptsAndFractionsAreNeitherDigitNorSymbol() {
+        for (ch in "¹½ⁿ") {
+            val expected = setOf(PinIssue.MISSING_DIGIT, PinIssue.MISSING_SYMBOL)
+            assertEquals("$ch", expected, PinPolicy.validatePin("ABCDEFabcdef$ch"))
+        }
+    }
+
+    @Test
+    fun existingPinIsOnlyCheckedForItsLength() {
+        assertFalse(PinPolicy.hasValidLength("−".repeat(11)))
+        assertTrue(PinPolicy.hasValidLength("−".repeat(12)))
+        assertTrue(PinPolicy.hasValidLength("−".repeat(256)))
+        assertFalse(PinPolicy.hasValidLength("−".repeat(257)))
     }
 
     @Test

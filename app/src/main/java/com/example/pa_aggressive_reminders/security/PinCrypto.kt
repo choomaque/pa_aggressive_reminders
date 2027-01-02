@@ -23,6 +23,7 @@ object PinCrypto {
             saltBase64 = encoder.encodeToString(salt),
             hashBase64 = encoder.encodeToString(derive(pin, salt, iterations)),
             iterations = iterations,
+            pinLength = pin.length,
         )
     }
 

@@ -47,7 +47,8 @@ class PinLockManagerTest {
 
         assertTrue(manager.isUnlocked.value)
         assertTrue(PinCrypto.verifyPin(PIN, savedRecord()))
-        assertEquals(PinResult.IGNORED, manager.setInitialPin("9999"))
+        assertEquals(PIN.length, savedRecord().pinLength)
+        assertEquals(PinResult.IGNORED, manager.setInitialPin(NEW_PIN))
     }
 
     @Test
@@ -55,7 +56,7 @@ class PinLockManagerTest {
         val manager = managerWithPin()
         assertFalse(manager.isUnlocked.value)
 
-        assertEquals(PinResult.WRONG_PIN, manager.unlock("0000"))
+        assertEquals(PinResult.WRONG_PIN, manager.unlock(WRONG_PIN))
         assertFalse(manager.isUnlocked.value)
         assertEquals(PinResult.ACCEPTED, manager.unlock(PIN))
         assertTrue(manager.isUnlocked.value)
@@ -65,10 +66,10 @@ class PinLockManagerTest {
     @Test
     fun unlockChangeAndDisableShareOneBackoff() = runTest {
         val manager = managerWithPin()
-        repeat(2) { assertEquals(PinResult.WRONG_PIN, manager.unlock("0000")) }
-        repeat(2) { assertEquals(PinResult.WRONG_PIN, manager.changePin("0000", "5678")) }
+        repeat(2) { assertEquals(PinResult.WRONG_PIN, manager.unlock(WRONG_PIN)) }
+        repeat(2) { assertEquals(PinResult.WRONG_PIN, manager.changePin(WRONG_PIN, NEW_PIN)) }
         assertEquals(0L, savedRecord().lockedUntilEpochMillis)
-        assertEquals(PinResult.WRONG_PIN, manager.disablePin("0000"))
+        assertEquals(PinResult.WRONG_PIN, manager.disablePin(WRONG_PIN))
         assertEquals(now + 30_000L, savedRecord().lockedUntilEpochMillis)
 
         now += 29_999L
@@ -76,7 +77,7 @@ class PinLockManagerTest {
         assertEquals(5, savedRecord().failedAttempts)
 
         now += 1L
-        assertEquals(PinResult.WRONG_PIN, manager.unlock("0000"))
+        assertEquals(PinResult.WRONG_PIN, manager.unlock(WRONG_PIN))
         assertEquals(now + 60_000L, savedRecord().lockedUntilEpochMillis)
 
         now += 60_000L
@@ -88,8 +89,8 @@ class PinLockManagerTest {
     @Test
     fun secondSubmitIsIgnoredWhileTheFirstIsRunning() = runTest {
         val manager = managerWithPin()
-        val first = scope.async(start = CoroutineStart.UNDISPATCHED) { manager.unlock("0000") }
-        assertEquals(PinResult.IGNORED, manager.unlock("0000"))
+        val first = scope.async(start = CoroutineStart.UNDISPATCHED) { manager.unlock(WRONG_PIN) }
+        assertEquals(PinResult.IGNORED, manager.unlock(WRONG_PIN))
 
         assertEquals(PinResult.WRONG_PIN, first.await())
         assertEquals(1, savedRecord().failedAttempts)
@@ -99,11 +100,39 @@ class PinLockManagerTest {
     @Test
     fun changeAndDisableReplaceThePin() = runTest {
         val manager = managerWithPin()
-        assertEquals(PinResult.ACCEPTED, manager.changePin(PIN, "567890"))
+        assertEquals(PIN.length, savedRecord().pinLength)
+        assertEquals(PinResult.ACCEPTED, manager.changePin(PIN, NEW_PIN))
+        assertEquals(NEW_PIN.length, savedRecord().pinLength)
         assertEquals(PinResult.WRONG_PIN, manager.unlock(PIN))
 
-        assertEquals(PinResult.ACCEPTED, manager.disablePin("567890"))
+        assertEquals(PinResult.ACCEPTED, manager.disablePin(NEW_PIN))
         assertEquals(PinLoadState.Unset, store.state.first())
+    }
+
+    @Test
+    fun pinFromEarlierRulesKeepsWorkingButCannotBeSetAgain() = runTest {
+        for (oldPin in listOf("Older−Pin-12", "Пароль-дом-١")) {
+            assertFalse(oldPin, PinPolicy.isValidPin(oldPin))
+            store.save(PinCrypto.hashPin(oldPin, iterations = 10))
+            val manager = newManager()
+            manager.loadState.first { it is PinLoadState.Set }
+
+            assertEquals(oldPin, PinResult.ACCEPTED, manager.unlock(oldPin))
+            assertEquals(oldPin, PinResult.IGNORED, manager.changePin(oldPin, oldPin))
+            assertEquals(oldPin, PinResult.ACCEPTED, manager.disablePin(oldPin))
+            assertEquals(oldPin, PinResult.IGNORED, manager.setInitialPin(oldPin))
+        }
+    }
+
+    @Test
+    fun pinOfAnImpossibleLengthIsNotAnAttempt() = runTest {
+        val manager = managerWithPin()
+        assertEquals(PinResult.IGNORED, manager.unlock("Short-12345"))
+        assertEquals(PinResult.IGNORED, manager.unlock(PIN.padEnd(257, 'x')))
+        assertEquals(0, savedRecord().failedAttempts)
+
+        assertEquals(PinResult.WRONG_PIN, manager.unlock("only letters"))
+        assertEquals(1, savedRecord().failedAttempts)
     }
 
     @Test
@@ -181,6 +210,8 @@ class PinLockManagerTest {
     private fun runTest(block: suspend () -> Unit) = runBlocking { withTimeout(20_000L) { block() } }
 
     private companion object {
-        const val PIN = "1234"
+        const val PIN = "Correct-1234"
+        const val WRONG_PIN = "Incorrect-00"
+        const val NEW_PIN = "Longer×÷√€Pin-5678"
     }
 }
